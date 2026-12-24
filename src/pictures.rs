@@ -6,7 +6,9 @@ use image::{
 use ort::{session::Session, value::Tensor};
 use std::path::Path;
 
-pub fn read(path: &Path) -> Result<DynamicImage> {
+/// `need` gets the size of the decoded picture in bytes, its width and height. It
+/// says how many bytes the whole operation holds at its peak, as measured.
+pub fn read(path: &Path, need: impl Fn(f64, u32, u32) -> f64) -> Result<DynamicImage> {
     use image::ImageDecoder;
     let mut reader = ImageReader::open(path)
         .map_err(err)?
@@ -22,14 +24,25 @@ pub fn read(path: &Path) -> Result<DynamicImage> {
     if pixels == 0 || pixels > 400_000_000 {
         return Err("Vyber obrázek do 400 megapixelů.".into());
     }
-    // Room for the picture and one copy. Running out later would close GhostTools.
-    if Vec::<u8>::new().try_reserve_exact(pixels as usize * 8).is_err() {
+    // Running out of memory later would close GhostTools. Saving needs up to 8 bytes
+    // for each pixel, even for a gray picture.
+    let peak = need(decoder.total_bytes() as f64, w, h).max(pixels as f64 * 8.) + 64e6;
+    if Vec::<u8>::new().try_reserve_exact(peak as usize).is_err() {
         return Err("Na tak velký obrázek není dost volné paměti.".into());
     }
     let orientation = decoder.orientation().map_err(err)?;
     let mut img = DynamicImage::from_decoder(decoder).map_err(err)?;
     img.apply_orientation(orientation);
     Ok(img)
+}
+
+/// Resizing goes through a copy with 16 bytes for each pixel, reduced in one direction.
+pub fn resize_need(size: f64, w: u32, h: u32, to: u32) -> f64 {
+    let part = f64::from(to) / f64::from(w.max(h).max(1));
+    if part >= 1. {
+        return 3. * size;
+    }
+    2. * size + 16. * f64::from(w) * f64::from(h) * part
 }
 
 pub(crate) fn session(model: &Path) -> Result<Session> {
@@ -156,10 +169,23 @@ pub fn qr(text: &str) -> Result<DynamicImage> {
     Ok(DynamicImage::ImageLuma8(img))
 }
 #[test]
+fn too_much_work_is_refused_before_it_starts() {
+    let path = std::env::temp_dir().join(format!("ghosttools-memory-{}.png", std::process::id()));
+    image::RgbaImage::new(1_000, 1_000).save(&path).unwrap();
+    let (fits, refused) = (read(&path, |size, _, _| 3. * size), read(&path, |_, _, _| 1e18));
+    let _ = std::fs::remove_file(&path);
+    assert!(fits.is_ok());
+    assert!(refused.unwrap_err().contains("paměti"));
+    // A large result needs far more than a small one.
+    assert_eq!(resize_need(300., 10, 10, 5), 1400.);
+    assert_eq!(resize_need(300., 10, 10, 1), 760.);
+    assert_eq!(resize_need(300., 10, 10, 20), 900.);
+}
+#[test]
 fn panoramas_over_the_old_limit_open() {
     let path = std::env::temp_dir().join(format!("ghosttools-panorama-{}.png", std::process::id()));
     image::GrayImage::new(33_000, 1_600).save(&path).unwrap();
-    let small = read(&path).map(|img| resize(img, 16_384));
+    let small = read(&path, |size, w, h| resize_need(size, w, h, 16_384)).map(|img| resize(img, 16_384));
     let _ = std::fs::remove_file(&path);
     assert_eq!(small.unwrap().width(), 16_384);
 }

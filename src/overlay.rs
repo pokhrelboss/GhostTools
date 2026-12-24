@@ -141,6 +141,7 @@ impl Banner {
                 120,
                 match style {
                     0 => 800,
+                    3 => 400,
                     _ => 186,
                 },
             );
@@ -148,7 +149,7 @@ impl Banner {
                 0 => 92,
                 _ => 36,
             };
-            let x = if style == 0 {
+            let x = if matches!(style, 0 | 3) {
                 (monitor.left + monitor.right - w) / 2
             } else if self.left {
                 monitor.left + 18

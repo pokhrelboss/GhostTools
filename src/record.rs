@@ -20,6 +20,16 @@ pub struct Panel {
     pub needs_source: bool,
 }
 const REPORTS: &str = "https://github.com/pokhrelboss/GhostTools/issues";
+/// Everyone who wrote code in the project. Bots are left out.
+const CREDITS: [&str; 7] = [
+    "noqter",
+    "paid4j",
+    "piolunson",
+    "AriCuteGirl",
+    "Maktumm",
+    "hexo27",
+    "clrealy",
+];
 
 // The public draft is deliberately separate from private notes and file paths.
 fn issue_url(id: &str, title: &str, description: &str) -> Option<String> {
@@ -125,6 +135,16 @@ pub(super) fn message(en: bool, code: &str) -> String {
             "Autoclicker už běží.",
             "Auto clicker is already running.",
         ),
+        "window" => tr(
+            en,
+            "Krytí nejde otevřít. Zkontroluj okno GhostTools.",
+            "Can't open the cover. Check the GhostTools window.",
+        ),
+        "capture" => tr(
+            en,
+            "Windows odmítl krytí skrýt před záznamem. Zkus to znovu po restartu GhostTools.",
+            "Windows refused to hide the cover from capture. Restart GhostTools and try again.",
+        ),
         "invalid" => tr(
             en,
             "Zkontroluj interval a počet bodů.",
@@ -174,6 +194,16 @@ pub(super) fn message(en: bool, code: &str) -> String {
             en,
             "Disk nestíhá zapisovat. Nahrávání skončilo, dokončuji už zachycenou část.",
             "The disk can't keep up. Recording stopped. Saving the part already captured.",
+        ),
+        "micLost" => tr(
+            en,
+            "Mikrofon není dostupný. Nahrávám dál bez něj a zkouším ho znovu připojit.",
+            "The microphone isn't available. Recording continues without it and keeps trying to reconnect.",
+        ),
+        "soundLost" => tr(
+            en,
+            "Zvuk počítače není dostupný. Nahrávám dál bez něj a zkouším ho znovu připojit.",
+            "The computer's sound isn't available. Recording continues without it and keeps trying to reconnect.",
         ),
         "excludeFailed" => tr(
             en,
@@ -410,7 +440,7 @@ impl App {
             .on_hover_cursor(CursorIcon::PointingHand);
         let color = MUTED.lerp_to_gamma(
             TEXT,
-            ui.ctx().animate_bool(link.id.with("hover"), link.hovered()),
+            controls::hover(ui.ctx(), link.id.with("hover"), link.hovered()),
         );
         if !settings {
             self.icon(
@@ -480,9 +510,7 @@ impl App {
                 Sense::hover()
             },
         );
-        let hover = ui
-            .ctx()
-            .animate_bool(res.id.with("hover"), enabled && res.hovered());
+        let hover = controls::hover(ui.ctx(), res.id.with("hover"), enabled && res.hovered());
         let primary = !record && enabled;
         let bg = if primary {
             green().lerp_to_gamma(bright(), hover)
@@ -616,7 +644,7 @@ impl App {
                 vec2(ui.available_width(), if self.p.compact { 21. } else { 30. }),
                 Sense::click(),
             );
-            let glow = ui.ctx().animate_bool(res.id.with("hover"), res.hovered());
+            let glow = controls::hover(ui.ctx(), res.id.with("hover"), res.hovered());
             let fg = MUTED.lerp_to_gamma(TEXT, glow);
             let line = controls::single_line(
                 ui,
@@ -1091,16 +1119,16 @@ impl App {
                             ui,
                             &mut c.exclude_ghosttools,
                             t(
-                                "Vynechat GhostTools ze záznamů a klipů",
-                                "Exclude GhostTools from recordings and clips",
+                                "Vynechat GhostTools z nahrávky",
+                                "Exclude GhostTools from the recording",
                             ),
                         );
                         if c.exclude_ghosttools {
                             hint(
                                 ui,
                                 t(
-                                    "Hlavní okno může zůstat otevřené. Během snímání ho Windows skryje i v dalších aplikacích pro záznam plochy.",
-                                    "You can keep the main window open. Windows also hides it from other desktop capture apps while capture is active.",
+                                    "Hlavní okno může zůstat otevřené. Windows ho skryje jen v souboru, který právě nahráváš. Snímky obrazovky a sdílení v jiných aplikacích okno uvidí. Klip z bufferu může GhostTools obsahovat.",
+                                    "You can keep the main window open. Windows hides it only in the file you are recording now. Screenshot tools and screen sharing in other apps still show the window. A clip from the buffer can include GhostTools.",
                                 ),
                             );
                         }
@@ -1324,9 +1352,7 @@ impl App {
                     let remove = ui
                         .interact(del, ui.id().with(("clear-binding", i)), Sense::click())
                         .on_hover_cursor(CursorIcon::PointingHand);
-                    let hover = ui
-                        .ctx()
-                        .animate_bool(remove.id.with("hover"), remove.hovered());
+                    let hover = controls::hover(ui.ctx(), remove.id.with("hover"), remove.hovered());
                     ui.painter().rect_filled(
                         Rect::from_center_size(del.center(), Vec2::splat(21.)),
                         6,
@@ -1715,6 +1741,24 @@ impl App {
         if controls::choice(ui, r, t("Spustit průvodce", "Replay welcome tour"), false).clicked() {
             self.guide.start();
         }
+        ui.add_space(10.);
+        ui.label(RichText::new(t("Zásluhy", "Credits")).size(12.).strong());
+        ui.label(
+            RichText::new(t(
+                "Lidé, kteří tvoří GhostTools. Klikni na jméno a otevře se jeho GitHub.",
+                "People who build GhostTools. Click a name to open their GitHub.",
+            ))
+            .size(11.)
+            .color(MUTED),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for name in CREDITS {
+                if ui.link(RichText::new(name).size(12.)).clicked() {
+                    ui.ctx()
+                        .open_url(OpenUrl::new_tab(format!("https://github.com/{name}")));
+                }
+            }
+        });
         ui.add_space(10.);
         ui.horizontal(|ui| {
             ui.label(
@@ -2152,6 +2196,90 @@ impl App {
             }
             s.status.clear();
             s.confirm_clear = false;
+        }
+    }
+    pub fn cover_ui(&mut self, ui: &mut Ui) {
+        let en = self.p.en;
+        let t = |a, b| tr(en, a, b);
+        let small = controls::compact(ui);
+        let running = cover::active();
+        let banner = ui
+            .allocate_space(vec2(ui.available_width(), if small { 54. } else { 72. }))
+            .1;
+        let accent = if running { green() } else { TEXT };
+        ui.painter().rect_filled(
+            banner,
+            9,
+            if running {
+                BG.lerp_to_gamma(green(), 0.15)
+            } else {
+                FIELD
+            },
+        );
+        ui.painter()
+            .circle_filled(banner.left_center() + vec2(16., -10.), 4., accent);
+        let (status, detail) = if running {
+            (
+                t("Krytí běží", "Cover is on"),
+                t(
+                    "Záznam vidí černou. Vypneš klávesou F6.",
+                    "Captures see black. F6 turns it off.",
+                ),
+            )
+        } else {
+            (
+                t("Krytí je vypnuté", "Cover is off"),
+                t(
+                    "Záznam a sdílení vidí obrazovku.",
+                    "Captures and shares see your screen.",
+                ),
+            )
+        };
+        for (text, offset, size, color, bold) in [
+            (status, -10., if small { 14. } else { 16. }, accent, true),
+            (detail, 11., if small { 12. } else { 14. }, MUTED, false),
+        ] {
+            ui.painter().text(
+                banner.left_center() + vec2(29., offset),
+                Align2::LEFT_CENTER,
+                text,
+                font(size, bold),
+                color,
+            );
+        }
+        ui.add_space(if small { 6. } else { 12. });
+        let label = if running {
+            t("Vypnout krytí", "Turn cover off")
+        } else {
+            t("Zapnout krytí", "Turn cover on")
+        };
+        if primary(ui, label) {
+            self.cover.message.clear();
+            if running {
+                cover::hide();
+            } else if let Err(e) = cover::show() {
+                self.cover.message = message(en, &e);
+            }
+        }
+        if !self.cover.message.is_empty() {
+            ui.colored_label(RED, &self.cover.message);
+        }
+        ui.add_space(if small { 6. } else { 12. });
+        for line in [
+            t(
+                "Krytí je průhledné okno GhostTools přes všechny monitory. Myš i klávesnice jdou do programů pod ním. Záznam dostane černou plochu.",
+                "The cover is a see-through GhostTools window over all monitors. The mouse and the keyboard go to the apps below it. Captures get a black area.",
+            ),
+            t(
+                "Windows krytí skryje jen v programech, které snímají přes systém. Kamera, telefon namířený na obrazovku a zachytávání na úrovni ovladače ho zachytí.",
+                "Windows hides it only from tools that capture through the system. A camera, a phone pointed at the screen, or a driver-level capture still sees it.",
+            ),
+            t(
+                "Hry v režimu celé obrazovky mohou okno krytí překrýt.",
+                "Games in full-screen mode can draw over the cover.",
+            ),
+        ] {
+            hint(ui, line);
         }
     }
 }

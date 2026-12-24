@@ -1,6 +1,6 @@
 [package]
 name = "ghosttools"
-version = "1.23.0"
+version = "1.24.1"
 edition = "2024"
 description = "GhostTools"
 license = "MIT"

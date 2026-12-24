@@ -6,9 +6,11 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+};
 use windows_sys::Win32::{
-    Foundation::POINT,
+    Foundation::{POINT, RECT},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
@@ -196,13 +198,43 @@ fn click(point: Option<Point>, button: Button) -> Result<()> {
     }
     Ok(())
 }
-fn run(app: &AppHandle, p: &Plan) -> Result<()> {
+/// The app may be hidden behind the clicked window, so the way out stays on screen.
+fn notice(seconds: u32, stop: &str, en: bool) -> String {
+    match (seconds, en) {
+        (0, false) => format!("Autoklikr běží  ·  zastaví ho {stop} nebo Esc"),
+        (0, true) => format!("Auto clicker is on  ·  {stop} or Esc stops it"),
+        (n, false) => format!("Klikání začne za {n} s  ·  zruší ho {stop} nebo Esc"),
+        (n, true) => format!("Clicking starts in {n} s  ·  {stop} or Esc cancels"),
+    }
+}
+fn screen(p: POINT) -> Option<RECT> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as _,
+        ..Default::default()
+    };
+    let monitor = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY) };
+    (unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then_some(info.rcMonitor)
+}
+fn run(app: &AppHandle, p: &Plan, en: bool, stop: &str) -> Result<()> {
+    let mut banner = super::overlay::Banner::new();
+    let at = match p.points.first() {
+        Some(p) => POINT { x: p.x, y: p.y },
+        None => cursor()?,
+    };
+    let area = screen(at);
+    let mut show = |n| {
+        if let Some(area) = area {
+            banner.show(&notice(n, stop, en), 3, area, true);
+        }
+    };
     for n in (1..=p.countdown).rev() {
+        show(n);
         let _ = app.emit("click-count", n);
         if !pause(1000) {
             return Ok(());
         }
     }
+    show(0);
     let _ = app.emit("click-count", 0);
     let total = p.total();
     let mut i = 0;
@@ -258,7 +290,7 @@ pub fn click_start(app: AppHandle, plan: Plan, pick: bool, en: bool) -> Result<(
         let result = if pick {
             collect(&app, 100 - plan.points.len(), en, &stop)
         } else {
-            run(&app, &plan)
+            run(&app, &plan, en, &stop)
         };
         ACTIVE.store(false, SeqCst);
         let _ = app.emit("click-end", result.err().unwrap_or_default());
@@ -321,6 +353,32 @@ mod tests {
         }
         let old = r#"{"points":[],"button":"left","interval":100,"cycles":0,"countdown":3,"double":false}"#;
         assert_eq!(serde_json::from_str::<Plan>(old).unwrap().stop, "F6");
+    }
+    #[test]
+    fn notice_names_the_chosen_key() {
+        for en in [false, true] {
+            for n in [0, 3] {
+                let text = notice(n, "F9", en);
+                assert!(text.contains("F9") && text.contains("Esc"), "{text}");
+            }
+        }
+    }
+    #[test]
+    #[ignore = "Shows a window for a moment"]
+    fn notice_never_catches_the_clicks() {
+        let area = screen(POINT { x: 0, y: 0 }).unwrap();
+        let at = POINT { x: (area.left + area.right) / 2, y: area.top + 34 };
+        let under = unsafe { WindowFromPoint(at) };
+        let mut banner = super::super::overlay::Banner::new();
+        banner.show(&notice(0, "Ctrl", true), 3, area, true);
+        let title: Vec<u16> = notice(0, "Ctrl", true).encode_utf16().chain([0]).collect();
+        let h = unsafe { FindWindowW(windows_sys::w!("GhostToolsBanner"), title.as_ptr()) };
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(h, &mut r) };
+        assert!(!h.is_null() && r.left < at.x && at.x < r.right && r.top < at.y && at.y < r.bottom);
+        assert_eq!(unsafe { WindowFromPoint(at) }, under);
+        drop(banner);
+        assert_eq!(unsafe { IsWindow(h) }, 0);
     }
     #[test]
     #[ignore = "Presses F24 for a moment"]

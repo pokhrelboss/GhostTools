@@ -497,9 +497,10 @@ pub fn toggle(ui: &mut Ui, value: &mut bool, name: &str) {
     if res.clicked() {
         *value = !*value;
     }
-    let t = ui.ctx().animate_bool(res.id, *value);
+    let t = controls::glide(ui.ctx(), res.id, f32::from(u8::from(*value)));
+    let over = controls::hover(ui.ctx(), res.id, res.hovered());
     let p = ui.painter();
-    p.rect_filled(r, 10, if res.hovered() { layout::LINE } else { FIELD });
+    p.rect_filled(r, 10, FIELD.lerp_to_gamma(layout::LINE, over));
     p.galley(r.left_center() + vec2(12., -g.size().y / 2.), g, TEXT);
     let c = r.right_center() - vec2(30., 0.);
     p.rect_filled(
@@ -516,13 +517,12 @@ pub fn toggle(ui: &mut Ui, value: &mut bool, name: &str) {
 }
 pub fn button(ui: &mut Ui, name: &str, on: bool) -> bool {
     let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::click());
+    let over = controls::hover(ui.ctx(), res.id, res.hovered());
     let p = ui.painter();
     let fill = if on {
         green()
-    } else if res.hovered() {
-        Color32::from_rgb(53, 56, 66)
     } else {
-        Color32::from_rgb(36, 38, 46)
+        Color32::from_rgb(36, 38, 46).lerp_to_gamma(Color32::from_rgb(53, 56, 66), over)
     };
     p.rect_filled(r, 10, fill);
     let ink = if on { layout::BG } else { TEXT };

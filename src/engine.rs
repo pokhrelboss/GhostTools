@@ -131,9 +131,11 @@ pub fn finder_pixels(path: &Path) -> Result<Vec<u8>> {
     if !path.is_absolute() || !path.is_file() {
         return Err("Vyber existující místní soubor.".into());
     }
-    let img = pictures::read(path)?.into_rgba8();
+    let img = pictures::read(path, |size, _, _| 3. * size)?.into_rgba8();
     let (w, h) = img.dimensions();
     let mut pixels = img.into_raw();
+    // Growing by half for eight bytes would be a waste.
+    pixels.reserve_exact(8);
     pixels.extend(w.to_le_bytes());
     pixels.extend(h.to_le_bytes());
     Ok(pixels)
@@ -275,6 +277,8 @@ pub fn dependencies() -> std::collections::BTreeMap<&'static str, Vec<&'static s
         "disk",
         "uninstall",
         "rotate",
+        "symbols",
+        "antiscreenshare",
     ] {
         missing.insert(id, Vec::new());
     }
@@ -439,12 +443,19 @@ pub fn media_url(job: &Job) -> Result<String> {
         if matches!(
             host,
             "x.com" | "www.x.com" | "twitter.com" | "www.twitter.com" | "mobile.twitter.com"
-        ) && let [user, "status", id] = parts.as_slice()
+        ) && let [user, "status", id, media @ ..] = parts.as_slice()
             && user.len() <= 15
             && !user.contains('-')
             && numeric(id)
         {
-            return Ok(format!("https://twitter.com/{user}/status/{id}"));
+            // X adds the opened photo or video to the address.
+            let video = match media {
+                [] => String::new(),
+                ["photo", n] if numeric(n) => String::new(),
+                ["video", n] if numeric(n) => format!("/video/{n}"),
+                _ => return Err(msg.into()),
+            };
+            return Ok(format!("https://twitter.com/{user}/status/{id}{video}"));
         }
         return Err(msg.into());
     }
@@ -519,6 +530,16 @@ mod link_tests {
             ),
             (
                 "twitter",
+                "https://x.com/Example/status/123456/video/2",
+                "https://twitter.com/Example/status/123456/video/2",
+            ),
+            (
+                "twitter",
+                "x.com/Example/status/123456/photo/1",
+                "https://twitter.com/Example/status/123456",
+            ),
+            (
+                "twitter",
                 "twitter.com/i/status/123",
                 "https://twitter.com/i/status/123",
             ),
@@ -538,6 +559,8 @@ mod link_tests {
                     "streamable.com.evil.example/123",
                     "x.com/test",
                     "x.com/test/status/test",
+                    "x.com/test/status/123/video/x",
+                    "x.com/test/status/123/likes/1",
                     "dai.ly/a%2Fb",
                     "dailymotion.com/playlist/x123",
                     "https://x.com@evil.example/user/status/123",
@@ -973,6 +996,28 @@ pub(crate) fn run(cmd: Command, dir: &Path, cancel: &AtomicBool) -> Result<()> {
 
 // Create the final name only after the conversion succeeds. Never replace an existing file.
 pub fn publish(path: &Path, output: &Path) -> Result<PathBuf> {
+    publish_with(path, output, |from, to| fs::hard_link(from, to))
+}
+/// Copies into a hidden name in `output`, so an interrupted copy never looks finished.
+fn stage(from: &mut impl std::io::Read, output: &Path) -> Result<tempfile::NamedTempFile> {
+    let mut options = tempfile::Builder::new();
+    options.prefix(".ghosttools-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        options.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut temp = options.tempfile_in(output).map_err(err)?;
+    std::io::copy(from, &mut temp).map_err(err)?;
+    temp.as_file().sync_all().map_err(err)?;
+    Ok(temp)
+}
+fn publish_with(
+    path: &Path,
+    output: &Path,
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<PathBuf> {
+    let mut copy = None;
     let stem = path.file_stem().unwrap().to_string_lossy();
     let ext = path.extension().unwrap().to_string_lossy();
     for i in 1..=9999 {
@@ -982,22 +1027,21 @@ pub fn publish(path: &Path, output: &Path) -> Result<PathBuf> {
             format!("{stem} ({i}).{ext}")
         };
         let dest = output.join(name);
-        match fs::hard_link(path, &dest) {
+        match link(path, &dest) {
             Ok(()) => return Ok(dest),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(_) => {
-                let mut from = fs::File::open(path).map_err(err)?;
-                let mut to = match fs::File::create_new(&dest) {
-                    Ok(f) => f,
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                    Err(e) => return Err(err(e)),
+                let temp = match copy.take() {
+                    Some(temp) => temp,
+                    None => stage(&mut fs::File::open(path).map_err(err)?, output)?,
                 };
-                if let Err(e) = std::io::copy(&mut from, &mut to) {
-                    drop(to);
-                    let _ = fs::remove_file(dest);
-                    return Err(err(e));
+                match temp.persist_noclobber(&dest) {
+                    Ok(_) => return Ok(dest),
+                    Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        copy = Some(e.file)
+                    }
+                    Err(e) => return Err(err(e.error)),
                 }
-                return Ok(dest);
             }
         }
     }
@@ -1157,7 +1201,12 @@ pub fn process_many(job: Job, output: &Path, cancel: &AtomicBool) -> Result<Vec<
             file
         }
         "cutout" | "convert" | "resize" | "rotate" => {
-            let img = pictures::read(src)?;
+            let img = pictures::read(src, |size, w, h| match kind {
+                "resize" => pictures::resize_need(size, w, h, opt.parse().unwrap_or(1)),
+                // The model itself takes over half a gigabyte.
+                "cutout" => 3. * size + 700e6,
+                _ => 3. * size,
+            })?;
             let (img, tag, ext) = match kind {
                 "rotate" => {
                     let rotated = match opt {
@@ -1238,8 +1287,13 @@ pub fn subfolder(name: &str) -> &'static str {
         Some("audio") => "Audio",
         Some("image") if !name.ends_with(".gif") => "Images",
         Some(_) => "Videos",
-        None if name.ends_with(".pdf") || name.ends_with(".txt") => "Documents",
-        None => "Images",
+        // The library does not list these, the converter still makes them.
+        None => match name.rsplit('.').next().unwrap_or_default() {
+            "pdf" | "txt" | "srt" | "vtt" | "ass" => "Documents",
+            "m4v" | "ts" | "flv" | "ogv" => "Videos",
+            "aiff" | "wma" | "ac3" | "caf" => "Audio",
+            _ => "Images",
+        },
     }
 }
 /// Moves GhostTools media from older versions out of the root into the
@@ -1291,22 +1345,34 @@ fn library_kind(name: &str) -> Option<&'static str> {
         {
             "recording"
         }
-        "mp4" | "mkv" | "mov" | "webm" | "avi" => "video",
         "wav" if name.starts_with("GhostTools Voice") => "voice",
-        "mp3" | "wav" | "flac" | "m4a" | "ogg" | "opus" | "aac" => "audio",
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" => "image",
+        "jpeg" | "gif" => "image",
+        // Everything the converter can make, except documents.
+        "pdf" => return None,
+        e if crate::mega::VIDEO.contains(&e) => "video",
+        e if crate::mega::AUDIO.contains(&e) => "audio",
+        e if crate::mega::IMAGE.contains(&e) => "image",
         _ => return None,
     })
 }
 pub fn library(folder: &Path) -> Vec<Entry> {
-    let dirs = std::iter::once(folder.to_owned())
-        .chain(SUBFOLDERS.iter().map(|s| folder.join(s)));
+    let dirs = std::iter::once((folder.to_owned(), ""))
+        .chain(SUBFOLDERS.iter().map(|s| (folder.join(s), *s)));
     let mut list: Vec<Entry> = dirs
-        .flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten())
-        .filter_map(|e| {
+        .flat_map(|(d, sub)| {
+            let files = fs::read_dir(d).into_iter().flatten().flatten();
+            files.map(move |e| (e, sub))
+        })
+        .filter_map(|(e, sub)| {
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
             let name = e.file_name().to_string_lossy().into_owned();
-            let kind = library_kind(&name)?;
+            // A renamed capture has only its folder left to tell what it is.
+            let kind = match (sub, library_kind(&name)?) {
+                ("Clips", "video") => "clip",
+                ("Recordings", "video") => "recording",
+                ("Voice", "audio") => "voice",
+                (_, kind) => kind,
+            };
             let modified = meta
                 .modified()
                 .ok()?
@@ -1349,6 +1415,69 @@ pub fn trash_entry(
         let _ = fs::remove_file(thumb);
     }
     Ok(())
+}
+/// Copies files into another folder. An existing file is never replaced, the copy
+/// gets a number instead. Returns the finished copies and the first error.
+pub fn export(files: &[PathBuf], folder: &Path, cancel: &AtomicBool) -> (Vec<PathBuf>, String) {
+    let mut done = vec![];
+    for file in files {
+        match export_file(file, folder, cancel) {
+            Ok(path) => done.push(path),
+            Err(e) => return (done, e),
+        }
+    }
+    (done, String::new())
+}
+fn export_file(file: &Path, folder: &Path, cancel: &AtomicBool) -> Result<PathBuf> {
+    use std::io::Write;
+    let stem = file.file_stem().ok_or("missing")?.to_string_lossy();
+    let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut input = fs::File::open(file).map_err(|_| "missing")?;
+    // A copy that was cut off must not look like a finished file.
+    let mut part = tempfile::Builder::new()
+        .prefix(".ghosttools-")
+        .suffix(".part")
+        .tempfile_in(folder)
+        .map_err(err)?;
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        check(cancel)?;
+        match input.read(&mut buffer).map_err(err)? {
+            0 => break,
+            n => part.write_all(&buffer[..n]).map_err(err)?,
+        }
+    }
+    if let Ok(time) = input.metadata().and_then(|m| m.modified()) {
+        let _ = part.as_file().set_modified(time);
+    }
+    for n in 1.. {
+        let name = if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") };
+        let path = folder.join(name);
+        match part.persist_noclobber(&path) {
+            Ok(_) => return Ok(path),
+            Err(e) if path.exists() => part = e.file,
+            Err(e) => return Err(err(e.error)),
+        }
+    }
+    unreachable!()
+}
+#[test]
+fn export_keeps_existing_files() {
+    let (from, to) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let file = from.path().join("Clip 1.mp4");
+    fs::write(&file, b"new").unwrap();
+    fs::write(to.path().join("Clip 1.mp4"), b"old").unwrap();
+    let files = [file.clone(), file.clone()];
+    let (done, error) = export(&files, to.path(), &AtomicBool::new(false));
+    assert_eq!(error, "");
+    assert_eq!(done, [to.path().join("Clip 1 (2).mp4"), to.path().join("Clip 1 (3).mp4")]);
+    assert_eq!(fs::read(to.path().join("Clip 1.mp4")).unwrap(), b"old");
+    assert_eq!(fs::read(&done[0]).unwrap(), b"new");
+    let time = |p: &Path| fs::metadata(p).unwrap().modified().unwrap();
+    assert_eq!(time(&done[0]), time(&file));
+    let (done, error) = export(&files, to.path(), &AtomicBool::new(true));
+    assert!(done.is_empty() && error == "Zrušeno");
+    assert_eq!(fs::read_dir(to.path()).unwrap().count(), 3);
 }
 fn thumbnail_path(file: &Path, cache: &Path) -> Result<PathBuf> {
     use std::hash::{Hash, Hasher};
@@ -1398,6 +1527,29 @@ pub fn thumbnail(file: &Path, cache: &Path) -> Result<PathBuf> {
     Err("Náhled se nepodařilo vytvořit.".into())
 }
 
+/// Opens a picture for the preview. FFmpeg reads the formats this app does not.
+pub fn open_picture(file: &Path) -> Result<image::DynamicImage> {
+    image::open(file).or_else(|_| {
+        let out = hidden(Command::new(tool("ffmpeg.exe")))
+            .args(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-i"])
+            .arg(file)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale='min(1500,iw)':'min(1000,ih)':force_original_aspect_ratio=decrease",
+                "-c:v",
+                "png",
+                "-f",
+                "image2pipe",
+                "-",
+            ])
+            .output()
+            .map_err(err)?;
+        image::load_from_memory(&out.stdout).map_err(err)
+    })
+}
+
 /// Stream copy, so the cut snaps to the nearest earlier keyframe (GhostTools records one per second).
 pub fn trim(file: &Path, start: f64, end: f64) -> Result<PathBuf> {
     if !(start >= 0.0 && end - start >= 0.5) {
@@ -1431,6 +1583,16 @@ pub fn trim(file: &Path, start: f64, end: f64) -> Result<PathBuf> {
     publish(&out, folder)
 }
 
+/// Names of devices, which Windows reserves with any extension.
+pub fn reserved(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or("").trim().to_uppercase();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|port| {
+            let mut rest = base.strip_prefix(port).unwrap_or("").chars();
+            rest.next().is_some_and(|c| c.is_ascii_digit() || "¹²³".contains(c)) && rest.next().is_none()
+        })
+}
+
 pub fn rename_entry(folder: &Path, entry: &Entry, name: &str, cache: &Path) -> Result<PathBuf> {
     let ext = entry
         .path
@@ -1442,25 +1604,13 @@ pub fn rename_entry(folder: &Path, entry: &Entry, name: &str, cache: &Path) -> R
         Some((s, x)) if x.eq_ignore_ascii_case(ext) => s,
         _ => name,
     };
-    let base = stem
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_uppercase();
     if stem.is_empty()
         || stem.ends_with(['.', ' '])
         || stem
             .chars()
             .any(|c| c.is_control() || r#"<>:"/\|?*"#.contains(c))
         || stem.encode_utf16().count() + 1 + ext.len() > 255
-        || matches!(
-            base.as_str(),
-            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-        )
-        || (base.len() == 4
-            && (base.starts_with("COM") || base.starts_with("LPT"))
-            && base.as_bytes()[3].is_ascii_digit())
+        || reserved(stem)
     {
         return Err("invalidName".into());
     }
@@ -1485,6 +1635,73 @@ pub fn rename_entry(folder: &Path, entry: &Entry, name: &str, cache: &Path) -> R
     Ok(target)
 }
 
+#[test]
+fn every_result_has_the_right_folder() {
+    for (folder, list) in [
+        ("Videos", "mp4 mkv mov webm avi m4v ts flv ogv gif"),
+        ("Audio", "mp3 wav flac m4a aac opus ogg aiff wma ac3 caf"),
+        ("Images", "png jpg webp bmp tiff ico avif tga ppm"),
+        ("Documents", "pdf txt srt vtt ass"),
+    ] {
+        for ext in list.split(' ') {
+            assert_eq!(subfolder(&format!("My file - GhostTools.{ext}")), folder, "{ext}");
+        }
+    }
+}
+#[test]
+fn renamed_captures_keep_their_category() {
+    let d = tempfile::tempdir().unwrap();
+    for (dir, name, kind) in [
+        ("Clips", "GhostTools Clip 1.mp4", "clip"),
+        ("Recordings", "GhostTools Recording 1.mp4", "recording"),
+        ("Voice", "GhostTools Voice 1.wav", "voice"),
+        ("Videos", "holiday.mp4", "video"),
+        ("Audio", "song.wav", "audio"),
+        ("Clips", "cover.png", "image"),
+    ] {
+        fs::create_dir_all(d.path().join(dir)).unwrap();
+        let old = d.path().join(dir).join(name);
+        fs::write(&old, b"a").unwrap();
+        let entry = library(d.path()).pop().unwrap();
+        assert_eq!(entry.kind, kind, "{name}");
+        let new = rename_entry(d.path(), &entry, "Gameplay", d.path()).unwrap();
+        let entry = library(d.path()).pop().unwrap();
+        assert_eq!((entry.path, entry.kind), (new.clone(), kind));
+        fs::remove_file(new).unwrap();
+    }
+}
+#[test]
+fn a_copied_result_appears_only_when_complete() {
+    use std::io::{Error, ErrorKind, Read};
+    let d = tempfile::tempdir().unwrap();
+    let src = d.path().join("song.mp3");
+    fs::write(&src, b"whole").unwrap();
+    let out = d.path().join("Audio");
+    fs::create_dir(&out).unwrap();
+    // As on a drive without hard links.
+    let no_links = |_: &Path, _: &Path| Err(ErrorKind::Unsupported.into());
+    assert_eq!(publish_with(&src, &out, no_links).unwrap(), out.join("song.mp3"));
+    fs::write(out.join("song.mp3"), b"mine").unwrap();
+    let second = publish_with(&src, &out, no_links).unwrap();
+    assert_eq!(second, out.join("song (2).mp3"));
+    assert_eq!(fs::read(&second).unwrap(), b"whole");
+    assert_eq!(fs::read(out.join("song.mp3")).unwrap(), b"mine");
+    assert_eq!(fs::read(&src).unwrap(), b"whole");
+    // A copy that breaks half way.
+    struct Broken<'a>(&'a Path, bool);
+    impl Read for Broken<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if std::mem::replace(&mut self.1, true) {
+                assert_eq!(library(self.0).len(), 2);
+                return Err(Error::other("unplugged"));
+            }
+            buf[0] = 1;
+            Ok(1)
+        }
+    }
+    assert!(stage(&mut Broken(&out, false), &out).is_err());
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
+}
 #[test]
 fn rename_preserves_files() {
     let d = tempfile::tempdir().unwrap();

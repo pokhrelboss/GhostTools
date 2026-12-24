@@ -173,29 +173,27 @@ mod platform {
         }
         Ok(())
     }
-    fn file_drop(path: &Path) -> Vec<u8> {
+    fn file_drop(paths: &[PathBuf]) -> Vec<u8> {
         let mut bytes = vec![0; 20]; // DROPFILES with fWide set, followed by a double-NUL path list
         bytes[0] = 20;
         bytes[16] = 1;
-        bytes.extend(
-            shell_path(path)
-                .as_os_str()
-                .encode_wide()
-                .chain([0, 0])
-                .flat_map(u16::to_le_bytes),
-        );
+        for path in paths {
+            let name = shell_path(path);
+            bytes.extend(name.as_os_str().encode_wide().chain([0]).flat_map(u16::to_le_bytes));
+        }
+        bytes.extend([0, 0]);
         bytes
     }
-    /// CF_HDROP lets Explorer and file-aware chat clients paste the file directly.
-    pub fn copy_file(hwnd: isize, path: &Path) -> Result<()> {
+    /// CF_HDROP lets Explorer and file-aware chat clients paste the files directly.
+    pub fn copy_files(hwnd: isize, paths: &[PathBuf]) -> Result<()> {
         use windows_sys::Win32::{
             Foundation::GlobalFree,
             System::{DataExchange::*, Memory::*},
         };
-        if !path.is_absolute() || !path.is_file() {
+        if paths.is_empty() || paths.iter().any(|p| !p.is_absolute() || !p.is_file()) {
             return Err("missing".into());
         }
-        let bytes = file_drop(path);
+        let bytes = file_drop(paths);
         unsafe {
             let block = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
             if block.is_null() {
@@ -223,12 +221,12 @@ mod platform {
     }
     #[test]
     fn shell_clipboard_payload() {
-        let bytes = file_drop(Path::new("C:/A/č a.mp4"));
+        let bytes = file_drop(&["C:/A/č a.mp4".into(), "D:/b.png".into()]);
         let name: Vec<u16> = bytes[20..]
             .chunks_exact(2)
             .map(|p| u16::from_le_bytes([p[0], p[1]]))
             .collect();
-        assert_eq!(String::from_utf16(&name).unwrap(), "C:\\A\\č a.mp4\0\0");
+        assert_eq!(String::from_utf16(&name).unwrap(), "C:\\A\\č a.mp4\0D:\\b.png\0\0");
         assert_eq!((bytes[0], bytes[16]), (20, 1));
     }
 
@@ -482,16 +480,20 @@ mod platform {
         })
     }
 
-    /// Put a `file://` URI on the clipboard; file managers and chat apps accept
-    /// it as a pasted file.
-    pub fn copy_file(_hwnd: isize, path: &Path) -> Result<()> {
-        if !path.is_absolute() || !path.is_file() {
+    /// Put `file://` URIs on the clipboard, one per line; file managers and chat
+    /// apps accept them as pasted files.
+    pub fn copy_files(_hwnd: isize, paths: &[PathBuf]) -> Result<()> {
+        if paths.is_empty() || paths.iter().any(|p| !p.is_absolute() || !p.is_file()) {
             return Err("missing".into());
         }
-        let uri = url::Url::from_file_path(path).map_err(|_| "clipboard".to_string())?;
+        let uris = paths
+            .iter()
+            .map(|p| url::Url::from_file_path(p).map(String::from))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|_| "clipboard".to_string())?;
         let mut clipboard = arboard::Clipboard::new().map_err(|_| "clipboard".to_string())?;
         clipboard
-            .set_text(uri.to_string())
+            .set_text(uris.join("\n"))
             .map_err(|_| "clipboard".to_string())
     }
 

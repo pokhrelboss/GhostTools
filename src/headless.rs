@@ -32,6 +32,7 @@ pub(super) fn mock() -> App {
         limiter: Default::default(),
         netcheck: Default::default(),
         tool: Default::default(),
+        tabs: Default::default(),
         busy: false,
         cancel: Default::default(),
         paths: vec![],
@@ -62,7 +63,9 @@ pub(super) fn mock() -> App {
         sorter: Default::default(),
         share: Default::default(),
         shot: Default::default(),
-        animate: None,
+        flip: false,
+        symbols: Default::default(),
+        cover: Default::default(),
         limits: None,
     }
 }
@@ -73,7 +76,7 @@ fn screens() {
     for en in [false, true] {
         a.p.en = en;
         a.items = catalog(en);
-        assert_eq!(a.items.len(), 101);
+        assert_eq!(a.items.len(), 103);
         for id in ["island", "portal", "deck", "pulse", "pocket"] {
             assert!(!a.items.iter().any(|t| t["id"] == id));
         }
@@ -224,6 +227,9 @@ fn preview() {
             ("profiles", 0),
             ("report", 0),
             ("library", 0),
+            ("selected", 0),
+            ("tabs", 0),
+            ("manytabs", 0),
             ("confirm", 0),
             ("rename", 0),
             ("player", 0),
@@ -276,6 +282,8 @@ fn preview() {
             ("restore", 0),
             ("limiter", 0),
             ("netcheck", 0),
+            ("symbols", 0),
+            ("cover", 0),
             ("netrun", 0),
             ("paper", 0),
             ("downloads", 0),
@@ -350,7 +358,7 @@ fn preview() {
                     | "narration"
                     | "instagramvideo"
                     | "instagramaudio"
-                    | "fit" | "voicesplit" | "reframe" | "duplicate" | "restore" | "limiter" | "downloads" | "netcheck" | "netrun" | "paper"
+                    | "fit" | "voicesplit" | "reframe" | "duplicate" | "restore" | "limiter" | "downloads" | "netcheck" | "netrun" | "paper" | "symbols" | "cover"
                     | "wifimic"
                     | "wificam"
                     | "touchpad"
@@ -432,6 +440,8 @@ fn preview() {
                 "screenshot" => 98,
                 "netcheck" | "netrun" => 99,
                 "paper" => 100,
+                "symbols" => 101,
+                "cover" => 102,
                 "wifimic" => 73,
                 "wificam" => 74,
                 "touchpad" => 75,
@@ -500,11 +510,20 @@ fn preview() {
             if name == "sample" {
                 a.tool.sample(&ctx);
             }
+            a.tabs = Default::default();
+            if matches!(name, "tabs" | "manytabs") {
+                let ids = ["convert", "json", "palette", "ocr", "qr", "case", "count", "units"];
+                for id in &ids[..if name == "tabs" { 3 } else { 8 }] {
+                    let i = a.items.iter().position(|t| t["id"] == *id).unwrap();
+                    a.tabs.adding = true;
+                    a.open_tool(i);
+                }
+            }
             a.delete = None;
             a.preview = None;
             a.files = Default::default();
             a.notice.clear();
-            if matches!(name, "library" | "confirm" | "rename" | "player" | "notice") {
+            if matches!(name, "library" | "selected" | "confirm" | "rename" | "player" | "notice") {
                 a.page = "library".into();
                 if name == "confirm" {
                     a.delete = Some(0)
@@ -519,6 +538,10 @@ fn preview() {
                     a.notice = record::message(a.p.en, "missing")
                 }
                 a.lib = ["Clip 001.mp4","Long example of a clip filename to test truncation and spacing 2026-12-12 21-45.mp4"].into_iter().map(|name|engine::Entry { name:name.into(),path:Default::default(),size:15728640,modified:1797246000000,kind:"video"}).collect();
+                if name == "selected" {
+                    a.lib[1].path = "b.mp4".into();
+                    a.files.picked.insert(a.lib[1].path.clone());
+                }
                 if name == "library" {
                     a.lib[0].kind = "clip";
                     a.files.sample_video(&ctx, &a.lib);
@@ -842,7 +865,7 @@ fn windows_light_mode_keeps_the_dark_look() {
     for system in [Theme::Light, Theme::Dark] {
         let ctx = Context::default();
         layout::theme(&ctx);
-        look::apply(&ctx, &Default::default());
+        look::apply(&ctx, &Default::default(), 0);
         // Windows reports its theme only with the first frame.
         let _ = ctx.run(
             RawInput {
@@ -864,7 +887,7 @@ fn windows_light_mode_keeps_the_dark_look() {
             // Labels are nearly white, so every button must stay dark.
             assert!(w.weak_bg_fill.r() < 60, "{system:?} {:?}", w.weak_bg_fill);
         }
-        assert_eq!(style.animation_time, 0.13);
+        assert_eq!(style.animation_time, layout::MOTION);
     }
 }
 #[test]
@@ -1049,6 +1072,155 @@ fn ready_clip_saves_in_one_click() {
 }
 
 #[test]
+fn tool_tabs_keep_their_own_work() {
+    use eframe::egui::Event as E;
+    for small in [true, false] {
+        let mut a = mock();
+        a.p.free_size = false;
+        a.p.compact = small;
+        let size = if small { vec2(476., 300.) } else { vec2(980., 660.) };
+        let frame = |a: &mut App, events: Vec<E>, modifiers: Modifiers| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                modifiers,
+                predicted_dt: 0.1,
+                ..Default::default()
+            };
+            a.a.ctx.clone().run(input, |ctx| a.draw(ctx))
+        };
+        let key = |a: &mut App, key, modifiers| {
+            let press = E::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+            frame(a, vec![press], modifiers);
+        };
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        let find = |a: &App, id: &str| a.items.iter().position(|t| t["id"] == id).unwrap();
+        let (json, case, count) = (find(&a, "json"), find(&a, "case"), find(&a, "count"));
+
+        // Without tabs a tool replaces the previous one and starts empty, as before.
+        a.open_tool(json);
+        *a.tool.text() = "old".into();
+        a.open_tool(case);
+        a.open_tool(json);
+        assert_eq!((a.tabs.tools(), a.tool.text().as_str()), (vec![json], ""));
+
+        frame(&mut a, vec![], Modifiers::NONE);
+        *a.tool.text() = "one".into();
+        let (go, wait) = mpsc::channel::<()>();
+        a.work(move |_| {
+            wait.recv().unwrap();
+            (vec!["one.png".into()], String::new())
+        });
+        assert!(a.busy);
+        key(&mut a, Key::T, ctrl);
+        assert_eq!(a.page, "tools");
+        a.open_tool(case);
+        assert_eq!(a.tabs.tools(), [json, case]);
+        assert!(!a.busy && a.tabs.busy() && a.tool.text().is_empty());
+        frame(&mut a, vec![], Modifiers::NONE);
+        *a.tool.text() = "two".into();
+        // The job ends in the tab that started it.
+        go.send(()).unwrap();
+        let now = Instant::now();
+        while a.tabs.busy() && now.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+            a.events();
+        }
+        assert!(a.paths.is_empty() && a.files.feedback.is_none());
+        key(&mut a, Key::Tab, ctrl);
+        assert_eq!((a.selected, a.tool.text().as_str()), (json, "one"));
+        assert_eq!(a.paths, [PathBuf::from("one.png")]);
+
+        // An open tool is shown, not opened again.
+        a.new_tab();
+        a.open_tool(case);
+        assert_eq!((a.tabs.tools(), a.tool.text().as_str()), (vec![json, case], "two"));
+        a.new_tab();
+        a.open_tool(count);
+        frame(&mut a, vec![], Modifiers::NONE);
+        *a.tool.text() = "three".into();
+        a.go("library");
+        key(&mut a, Key::Tab, ctrl);
+        assert_eq!((a.page.as_str(), a.selected), ("tool", json));
+
+        // Drag the first tab to the end.
+        let top = if small { 45. } else { 81. } + 14.;
+        let left = if small { 150. } else { 240. };
+        let button = |pos, pressed| E::PointerButton {
+            pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE,
+        };
+        let at = pos2(left, top);
+        let end = pos2(size.x - 60., top);
+        frame(&mut a, vec![E::PointerMoved(at)], Modifiers::NONE);
+        frame(&mut a, vec![button(at, true)], Modifiers::NONE);
+        frame(&mut a, vec![E::PointerMoved(end)], Modifiers::NONE);
+        frame(&mut a, vec![button(end, false)], Modifiers::NONE);
+        assert_eq!((a.tabs.tools(), a.tabs.active()), (vec![case, count, json], 2));
+        assert_eq!(a.tool.text(), "one");
+
+        // Closing cancels the job of that tab only and shows a neighbour.
+        a.work(|cancel| {
+            while !cancel.load(SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            (vec!["late.png".into()], "Zrušeno".into())
+        });
+        let cancel = a.cancel.clone();
+        key(&mut a, Key::W, ctrl);
+        assert!(cancel.load(SeqCst) && !a.busy && !a.cancel.load(SeqCst));
+        assert_eq!((a.selected, a.tool.text().as_str()), (count, "three"));
+        std::thread::sleep(Duration::from_millis(50));
+        a.events();
+        assert!(a.paths.is_empty() && a.notice.is_empty());
+        key(&mut a, Key::W, ctrl);
+        assert_eq!((a.tabs.tools(), a.tool.text().as_str()), (vec![case], "two"));
+        assert!(!a.tabs.visible());
+
+        // There is always room for the names or icons, and an end.
+        for i in 0..20 {
+            a.new_tab();
+            a.open_tool(i);
+            frame(&mut a, vec![], Modifiers::NONE);
+        }
+        assert_eq!(a.tabs.tools().len(), 8);
+        assert!(a.notice.contains("8 karet"));
+    }
+}
+
+#[test]
+fn header_plus_opens_a_second_tab() {
+    use eframe::egui::Event;
+    let mut a = mock();
+    a.p.free_size = false;
+    a.p.compact = false;
+    a.open_tool(0);
+    let frame = |a: &mut App, events| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980., 660.))),
+            events,
+            ..Default::default()
+        };
+        let _ = a.a.ctx.clone().run(input, |ctx| a.draw(ctx));
+    };
+    frame(&mut a, vec![]);
+    let plus = a.a.ctx.read_response(Id::new("header-new-tab")).unwrap();
+    let pos = plus.rect.center();
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&mut a, vec![Event::PointerMoved(pos)]);
+    frame(&mut a, vec![button(true)]);
+    frame(&mut a, vec![button(false)]);
+    assert_eq!(a.page, "tools");
+    assert!(a.tabs.adding);
+    a.open_tool(1);
+    assert_eq!(a.tabs.tools(), [0, 1]);
+}
+
+#[test]
 fn library_refresh_respects_active_file_and_fullscreen() {
     let tmp = tempfile::tempdir().unwrap();
     let first = tmp.path().join("first.mp4");
@@ -1097,6 +1269,112 @@ fn library_refresh_respects_active_file_and_fullscreen() {
     click(&mut a, pos2(5., 105.));
     assert!(a.preview.is_none());
     assert!(first.exists() && next.exists());
+}
+
+#[test]
+fn library_selection_follows_files() {
+    use eframe::egui::Event as E;
+    for small in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        for (i, name) in ["d", "c", "b", "a"].iter().enumerate() {
+            let file = fs::File::create(tmp.path().join(format!("{name}.mp4"))).unwrap();
+            file.set_len(i as u64 + 1).unwrap();
+            let time = std::time::SystemTime::now() - Duration::from_secs(60 * i as u64);
+            file.set_modified(time).unwrap();
+        }
+        let mut a = mock();
+        a.p.free_size = false;
+        a.p.compact = small;
+        a.p.folder = tmp.path().to_owned();
+        a.go("library");
+        // Tall enough to show all four files.
+        let size = if small { vec2(560., 760.) } else { vec2(980., 760.) };
+        let frame = |a: &mut App, modifiers: Modifiers, events: Vec<E>| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                modifiers,
+                events,
+                predicted_dt: 0.1,
+                ..Default::default()
+            };
+            a.a.ctx.clone().run(input, |ctx| a.draw(ctx))
+        };
+        let find = |out: &FullOutput, text: &str| {
+            out.shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() / 2.),
+                _ => None,
+            })
+        };
+        let click = |a: &mut App, text: &str, modifiers: Modifiers| {
+            let out = frame(a, modifiers, vec![]);
+            let pos = find(&out, text).unwrap_or_else(|| panic!("no {text}"));
+            for pressed in [true, false] {
+                let button = PointerButton::Primary;
+                let press = E::PointerButton { pos, button, pressed, modifiers };
+                frame(a, modifiers, vec![E::PointerMoved(pos), press]);
+            }
+        };
+        let names = |a: &App| {
+            let mut list: Vec<String> = a.files.picked.iter()
+                .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+                .collect();
+            list.sort();
+            list.concat()
+        };
+        frame(&mut a, Modifiers::NONE, vec![]);
+        // Newest first: d c b a.
+        let ctrl = Modifiers::CTRL | Modifiers::COMMAND;
+        click(&mut a, "c.mp4", ctrl);
+        assert_eq!(names(&a), "c");
+        click(&mut a, "a.mp4", Modifiers::SHIFT);
+        assert_eq!(names(&a), "abc");
+        click(&mut a, "b.mp4", Modifiers::NONE);
+        assert_eq!(names(&a), "ac");
+        assert!(a.preview.is_none());
+        // A different order and a reload keep the same files.
+        a.files.sort_by("name");
+        a.library_load();
+        frame(&mut a, Modifiers::NONE, vec![]);
+        assert_eq!(names(&a), "ac");
+        // From b, the last clicked file: a b c d.
+        click(&mut a, "d.mp4", Modifiers::SHIFT);
+        assert_eq!(names(&a), "bcd");
+        let key = |key, modifiers| E::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        frame(&mut a, Modifiers::NONE, vec![key(Key::Escape, Modifiers::NONE)]);
+        assert_eq!((names(&a).as_str(), a.page.as_str()), ("", "library"));
+        frame(&mut a, ctrl, vec![key(Key::A, ctrl)]);
+        assert_eq!(names(&a), "abcd");
+        // Files hidden by the search are not part of the action.
+        a.files.query = "a".into();
+        let out = frame(&mut a, Modifiers::NONE, vec![]);
+        let bar = if small { "Vybráno: 1" } else { "Vybráno: 1  ·  4.0 B" };
+        assert!(find(&out, bar).is_some());
+        a.files.query.clear();
+        click(&mut a, "d.mp4", Modifiers::NONE);
+        let out = frame(&mut a, Modifiers::NONE, vec![]);
+        let bar = if small { "Vybráno: 3" } else { "Vybráno: 3  ·  9.0 B" };
+        let bar = find(&out, bar).expect("selection bar");
+        let right = size.x - if small { 14. } else { 28. } - 6.;
+        let bin = pos2(right - if small { 48. } else { 57. }, bar.y);
+        for pressed in [true, false] {
+            let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+            let press = E::PointerButton { pos: bin, button, pressed, modifiers };
+            frame(&mut a, modifiers, vec![E::PointerMoved(bin), press]);
+        }
+        let out = frame(&mut a, Modifiers::NONE, vec![]);
+        assert!(find(&out, "Přesunout 3 soubory do koše?").is_some());
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 4);
+        click(&mut a, "Do koše", Modifiers::NONE);
+        let now = Instant::now();
+        while a.files.pending && now.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(20));
+            a.events();
+        }
+        frame(&mut a, Modifiers::NONE, vec![]);
+        assert_eq!(a.lib.len(), 1, "{}", a.notice);
+        assert_eq!(a.lib[0].name, "d.mp4");
+        assert!(a.files.picked.is_empty());
+    }
 }
 
 #[test]
@@ -1438,7 +1716,12 @@ fn compact_resize_keeps_window_visible() {
         .unwrap();
     assert!(visible < resize);
     assert!(!a.p.compact);
-    assert!(a.animate.is_some());
+    // One step to the final size, not a series of sizes between the modes.
+    let size = cmds.iter().find_map(|c| match c {
+        ViewportCommand::InnerSize(size) => Some(*size),
+        _ => None,
+    });
+    assert_eq!(size, Some(vec2(980., 660.)));
 }
 
 #[test]
@@ -1462,16 +1745,17 @@ fn native_tray_resize() {
             } else if self.phase == 1 {
                 self.app.toggle();
                 self.phase = 2;
-            } else if self.app.animate.is_none() {
+            } else {
                 assert_ne!(unsafe { IsWindowVisible(h) }, 0, "phase {}", self.phase);
                 let width = ctx.input(|i| i.screen_rect().width());
-                if self.phase == 2 {
-                    assert!((width - 980.).abs() < 2., "{width}");
-                    self.app.toggle();
-                    self.phase = 3;
-                } else {
-                    assert!((width - 476.).abs() < 2., "{width}");
-                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                let want = if self.phase == 2 { 980. } else { 476. };
+                if (width - want).abs() < 2. {
+                    if self.phase == 2 {
+                        self.app.toggle();
+                        self.phase = 3;
+                    } else {
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
                 }
             }
             self.app.draw(ctx);
@@ -1681,7 +1965,7 @@ fn native_live_resize() {
                     unreachable!()
                 };
                 app.a.hwnd = h.hwnd.get();
-                resize::attach(app.a.hwnd, &cc.egui_ctx);
+                resize::attach(app.a.hwnd, &cc.egui_ctx, false);
                 Ok(Box::new(Probe {
                     app,
                     seen: Default::default(),
@@ -1993,7 +2277,7 @@ fn tour_navigation() {
     assert!(!a.guide.open && a.p.toured && a.page == "tools");
 }
 
-/// Moves between pages with animations on. The content must rise in, the menu
+/// Moves between pages with animations on. The content must fade in, the menu
 /// pill must travel and repaints must stop once everything has arrived.
 #[test]
 fn motion_settles() {
@@ -2001,7 +2285,7 @@ fn motion_settles() {
     let ctx = a.a.ctx.clone();
     a.p.compact = true;
     a.p.en = true;
-    look::apply(&ctx, &a.p.look);
+    look::apply(&ctx, &a.p.look, 0);
     let size = vec2(476., 300.);
     let folder = std::env::var("GHOSTTOOLS_TEST_MOTION").ok();
     let mut tex = HashMap::<TextureId, ColorImage>::new();
@@ -2037,7 +2321,7 @@ fn motion_settles() {
     }
     assert!((5..=16).contains(&moving), "{moving}");
     assert!(frames[2] != frames[29] && frames[28] == frames[29]);
-    // A press sinks the button and lets go again.
+    // A press darkens the button and lets go again.
     let at = pos2(400., 22.);
     let button = |pressed| eframe::egui::Event::PointerButton {
         pos: at,
@@ -2053,4 +2337,271 @@ fn motion_settles() {
     for i in 1..12 {
         frame(&mut a, vec![], &format!("press{i}"));
     }
+}
+
+/// The caption style makes older Intel drivers draw the page too low. It must stay
+/// away when winit changes the window, and maximizing must still work.
+#[test]
+#[ignore = "Briefly shows an isolated native test window"]
+fn native_window_without_caption() {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    struct Probe {
+        hwnd: isize,
+        frame: usize,
+        start: RECT,
+        done: Arc<AtomicBool>,
+    }
+    impl eframe::App for Probe {
+        fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+            let h = self.hwnd as _;
+            let mut r = self.start;
+            let mut client = self.start;
+            let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            unsafe {
+                GetWindowRect(h, &mut r);
+                GetClientRect(h, &mut client);
+                GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info);
+                let style = GetWindowLongW(h, GWL_STYLE) as u32;
+                assert_eq!(style & WS_CAPTION, 0, "frame {}", self.frame);
+            }
+            let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
+            match self.frame {
+                0 => self.start = r,
+                5 => ctx.send_viewport_cmd(ViewportCommand::Resizable(false)),
+                10 => ctx.send_viewport_cmd(ViewportCommand::Resizable(true)),
+                15 => {
+                    assert_eq!(size(r), size(self.start));
+                    assert_eq!(size(client), size(r));
+                    ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
+                }
+                40 => {
+                    let work = info.rcWork;
+                    println!("maximized {:?} client {:?} work {:?}", size(r), size(client), size(work));
+                    assert_ne!(unsafe { IsZoomed(h) }, 0);
+                    assert_eq!((r.left, r.top), (work.left, work.top));
+                    assert!(r.right <= work.right && r.bottom <= work.bottom);
+                    assert!(size(client) == size(r) || size(work) == size(info.rcMonitor));
+                    ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
+                }
+                65 => {
+                    assert_eq!(size(r), size(self.start));
+                    self.done.store(true, SeqCst);
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                _ => {}
+            }
+            self.frame += 1;
+            ctx.request_repaint();
+        }
+    }
+    let done = Arc::new(AtomicBool::new(false));
+    let seen = done.clone();
+    let opts = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_decorations(false)
+            .with_active(false)
+            .with_inner_size([820., 480.]),
+        event_loop_builder: Some(Box::new(|b| {
+            b.with_any_thread(true);
+        })),
+        multisampling: 0,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "GhostTools caption check",
+        opts,
+        Box::new(move |cc| {
+            let RawWindowHandle::Win32(h) = cc.window_handle().unwrap().as_raw() else {
+                unreachable!()
+            };
+            let hwnd = h.hwnd.get();
+            resize::attach(hwnd, &cc.egui_ctx, true);
+            let start = unsafe { std::mem::zeroed() };
+            Ok(Box::new(Probe { hwnd, frame: 0, start, done }))
+        }),
+    )
+    .unwrap();
+    assert!(seen.load(SeqCst));
+}
+/// Draws one state change frame by frame. `VECTRA_TEST_MOTION` names the folder
+/// that receives one strip per change, for looking at curves and overlaps.
+#[test]
+fn motion_strips() {
+    let Ok(folder) = std::env::var("VECTRA_TEST_MOTION") else {
+        return;
+    };
+    type Step = fn(&mut App);
+    let changes: [(&str, bool, Step, Step); 8] = [
+        ("menu", false, |_| {}, |a| a.go("library")),
+        ("menu_far", false, |_| {}, |a| a.go("settings")),
+        ("menu_small", true, |_| {}, |a| a.go("library")),
+        ("tabs", false, |_| {}, |a| a.p.category = 3),
+        ("notice", false, |_| {}, |a| a.success("File copied")),
+        (
+            "notice_off",
+            false,
+            |a| a.success("File copied"),
+            |a| a.files.feedback = None,
+        ),
+        ("switch", false, |a| a.go("settings"), |a| a.p.resume = [true; 2]),
+        (
+            "guide",
+            false,
+            |a| {
+                a.guide.start();
+                a.guide.step = 1;
+            },
+            |a| a.guide.step = 2,
+        ),
+    ];
+    for (name, small, before, after) in changes {
+        let mut a = mock();
+        let ctx = a.a.ctx.clone();
+        ctx.style_mut(|s| s.animation_time = layout::MOTION);
+        a.p.compact = small;
+        a.p.en = true;
+        a.items = catalog(true);
+        let size = if small { vec2(476., 300.) } else { vec2(820., 480.) };
+        let mut tex = HashMap::new();
+        before(&mut a);
+        let mut time = 0.;
+        let mut frame = |a: &mut App, step: f64| {
+            time += step;
+            let out = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| a.draw(ctx),
+            );
+            raster(&ctx, out, size, &mut tex)
+        };
+        for _ in 0..90 {
+            frame(&mut a, 1. / 60.);
+        }
+        after(&mut a);
+        let shown: Vec<_> = (0..16)
+            .map(|_| frame(&mut a, 1. / 60.))
+            .enumerate()
+            .filter(|(i, _)| [0, 1, 2, 3, 4, 6, 8, 11, 15].contains(i))
+            .map(|(_, img)| img)
+            .collect();
+        let (w, h) = (size.x as u32, size.y as u32);
+        let mut strip = image::RgbImage::new(w * 3, h * 3);
+        for (i, img) in shown.iter().enumerate() {
+            image::imageops::replace(
+                &mut strip,
+                img,
+                (i as u32 % 3 * w).into(),
+                (i as u32 / 3 * h).into(),
+            );
+        }
+        strip
+            .save(Path::new(&folder).join(format!("{name}.png")))
+            .unwrap();
+    }
+}
+
+/// The menu pill used to slide behind the rows, and a notice squeezed its text.
+/// Both must stay whole in every frame, and a closed picker must not flash.
+#[test]
+fn motion_never_hides_or_flashes() {
+    let mut a = mock();
+    let ctx = a.a.ctx.clone();
+    a.p.compact = false;
+    a.p.free_size = false;
+    a.p.en = true;
+    a.items = catalog(true);
+    ctx.style_mut(|s| s.animation_time = layout::MOTION);
+    let size = vec2(820., 480.);
+    let mut tex = HashMap::new();
+    let mut time = 0.;
+    let mut frame = |a: &mut App, events: Vec<eframe::egui::Event>| {
+        time += 1. / 60.;
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ctx| a.draw(ctx),
+        );
+        raster(&ctx, out, size, &mut tex)
+    };
+    let white = |img: &image::RgbImage| {
+        (0..157)
+            .flat_map(|x| (60..260).map(move |y| (x, y)))
+            .filter(|&(x, y)| img.get_pixel(x, y).0.iter().all(|c| *c > 240))
+            .count()
+    };
+    for _ in 0..30 {
+        frame(&mut a, vec![]);
+    }
+    let full = white(&frame(&mut a, vec![]));
+    a.go("library");
+    for i in 0..15 {
+        let now = white(&frame(&mut a, vec![]));
+        assert!(now * 10 > full * 9, "frame {i}: {now} of {full}");
+    }
+    // A notice pushes the page down. The header above it never changes and the
+    // page reaches the bottom of the window all the way.
+    a.go("tools");
+    for _ in 0..30 {
+        frame(&mut a, vec![]);
+    }
+    let part = |img: &image::RgbImage, y, h| image::imageops::crop_imm(img, 158, y, 645, h).to_image();
+    let header = part(&frame(&mut a, vec![]), 0, 60);
+    a.success("File copied");
+    for i in 0..30 {
+        if i == 15 {
+            a.files.feedback = None;
+        }
+        let img = frame(&mut a, vec![]);
+        assert!(part(&img, 0, 60) == header, "header moved in frame {i}");
+        let bottom = part(&img, 440, 40);
+        assert!(bottom.pixels().any(|p| p.0[0] > 20), "gap below in frame {i}");
+    }
+    a.go("settings");
+    for _ in 0..30 {
+        frame(&mut a, vec![]);
+    }
+    let light = |img: &image::RgbImage| {
+        img.pixels().map(|p| p.0.iter().map(|c| *c as u64).sum::<u64>()).sum::<u64>()
+    };
+    let open = light(&frame(&mut a, vec![]));
+    let at = pos2(717., 228.);
+    let button = |pressed| eframe::egui::Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut a, vec![eframe::egui::Event::PointerMoved(at)]);
+    frame(&mut a, vec![button(true)]);
+    frame(&mut a, vec![button(false), eframe::egui::Event::PointerGone]);
+    for _ in 0..30 {
+        frame(&mut a, vec![]);
+    }
+    assert!(ctx.memory(|m| m.any_popup_open()));
+    let escape = eframe::egui::Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    let mut last = light(&frame(&mut a, vec![escape]));
+    assert!(last * 10 < open * 6, "{last} {open}");
+    let mut steps = 0;
+    for _ in 0..15 {
+        let now = light(&frame(&mut a, vec![]));
+        assert!(now >= last, "{now} after {last}");
+        steps += usize::from(now > last);
+        last = now;
+    }
+    assert!(steps >= 4 && last * 100 > open * 98, "{steps} {last} {open}");
 }

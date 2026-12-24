@@ -159,8 +159,7 @@ impl Preview {
             trim: false,
         };
         if e.kind == "image" {
-            let img = image::open(&e.path)
-                .map_err(err)?
+            let img = engine::open_picture(&e.path)?
                 .thumbnail(1500, 1000)
                 .into_rgba8();
             view.image = Some(a.ctx.load_texture(
@@ -180,8 +179,15 @@ pub struct FileUI {
     pub query: String,
     sort: String,
     searching: bool,
-    thumbs: HashMap<ThumbKey, Option<TextureHandle>>,
+    /// Each picture with the last frame that showed it.
+    thumbs: HashMap<ThumbKey, (Option<TextureHandle>, u64)>,
     loading: Option<mpsc::Receiver<(ThumbKey, Option<ColorImage>)>>,
+    /// Selected files. Paths keep the selection when the order of the list changes.
+    pub picked: HashSet<PathBuf>,
+    /// Where a Shift selection starts.
+    anchor: Option<PathBuf>,
+    /// Files in the open recycle dialog when there are more of them.
+    batch: Vec<engine::Entry>,
     pub rename: Option<(usize, String)>,
     pub feedback: Option<(String, Instant)>,
     pub pending: bool,
@@ -189,14 +195,35 @@ pub struct FileUI {
     focus: bool,
 }
 type ThumbKey = (PathBuf, u64, u64);
+const THUMBS: usize = 96;
 impl FileUI {
+    /// Ctrl switches one file, Shift takes everything from the last clicked one.
+    fn pick(&mut self, order: &[&Path], at: usize, keys: Modifiers) {
+        if !keys.shift {
+            let path = order[at].to_owned();
+            if !self.picked.remove(&path) {
+                self.picked.insert(path.clone());
+            }
+            self.anchor = Some(path);
+            return;
+        }
+        let anchor = self.anchor.as_deref();
+        let from = order.iter().position(|p| Some(*p) == anchor).unwrap_or(at);
+        self.anchor = Some(order[from].to_owned());
+        if !keys.command {
+            self.picked.clear();
+        }
+        let range = from.min(at)..=from.max(at);
+        self.picked.extend(order[range].iter().map(|p| p.to_path_buf()));
+    }
     fn thumb(&mut self, ctx: &Context, e: &engine::Entry, live: bool) -> Option<TextureHandle> {
         if matches!(e.kind, "audio" | "voice") {
             return None;
         }
         let key = (e.path.clone(), e.modified, e.size);
-        if let Some(t) = self.thumbs.get(&key) {
-            return t.clone();
+        if let Some((texture, used)) = self.thumbs.get_mut(&key) {
+            *used = ctx.cumulative_pass_nr();
+            return texture.clone();
         }
         if live && self.loading.is_none() {
             let (tx, rx) = mpsc::channel();
@@ -215,6 +242,10 @@ impl FileUI {
             });
         }
         None
+    }
+    #[cfg(test)]
+    pub(super) fn sort_by(&mut self, order: &str) {
+        self.sort = order.into();
     }
     #[cfg(test)]
     pub(super) fn sample_video(&mut self, ctx: &Context, entries: &[engine::Entry]) {
@@ -246,7 +277,7 @@ impl FileUI {
         for entry in entries {
             self.thumbs.insert(
                 (entry.path.clone(), entry.modified, entry.size),
-                Some(tex.clone()),
+                (Some(tex.clone()), 0),
             );
         }
     }
@@ -254,13 +285,19 @@ impl FileUI {
         if let Some(rx) = &self.loading {
             match rx.try_recv() {
                 Ok((id, img)) => {
-                    if self.thumbs.len() >= 96 {
-                        self.thumbs.clear()
+                    // Clearing everything would load the visible rows again.
+                    if self.thumbs.len() >= THUMBS
+                        && let Some(oldest) = self
+                            .thumbs
+                            .iter()
+                            .min_by_key(|(_, (_, used))| *used)
+                            .map(|(key, _)| key.clone())
+                    {
+                        self.thumbs.remove(&oldest);
                     }
-                    self.thumbs.insert(
-                        id,
-                        img.map(|c| ctx.load_texture("thumbnail", c, TextureOptions::LINEAR)),
-                    );
+                    let texture =
+                        img.map(|c| ctx.load_texture("thumbnail", c, TextureOptions::LINEAR));
+                    self.thumbs.insert(id, (texture, ctx.cumulative_pass_nr()));
                     self.loading = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.loading = None,
@@ -268,6 +305,14 @@ impl FileUI {
             }
         }
     }
+}
+fn count(en: bool, n: usize) -> String {
+    let word = match n {
+        1 => tr(en, "soubor", "file"),
+        2..=4 => tr(en, "soubory", "files"),
+        _ => tr(en, "souborů", "files"),
+    };
+    format!("{n} {word}")
 }
 fn icon_button(
     ui: &mut Ui,
@@ -281,7 +326,7 @@ fn icon_button(
         .interact(rect, ui.id().with(("icon", key, hint)), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     controls::tooltip(&resp, hint);
-    let hover = ui.ctx().animate_bool(resp.id.with("hover"), resp.hovered());
+    let hover = controls::hover(ui.ctx(), resp.id.with("hover"), resp.hovered());
     ui.painter().rect_filled(
         rect,
         7,
@@ -319,27 +364,86 @@ impl App {
     pub fn cancel_file_edit(&mut self) {
         self.files.rename = None;
         self.delete = None;
+        self.files.batch.clear();
         self.files.focus = false;
+    }
+    pub fn trashed(&mut self, total: usize, failed: usize, msg: &str) {
+        let en = self.p.en;
+        if failed == 0 {
+            let done = tr(en, "Přesunuto do koše", "Moved to Recycle Bin");
+            return self.success(&if total > 1 {
+                format!("{done} · {}", count(en, total))
+            } else {
+                done.into()
+            });
+        }
+        self.notice = record::message(en, msg);
+        if total > 1 {
+            let part = tr(en, "Nepřesunuto", "Not moved");
+            self.notice = format!("{part}: {failed} / {total} · {}", self.notice);
+        }
     }
     pub fn open_output(&mut self) {
         if let Err(e) = system::explore(&self.p.folder, false) {
             self.notice = record::message(self.p.en, &e)
         }
     }
-    fn copy_media(&mut self, path: &Path) {
-        match system::copy_file(self.a.hwnd, path) {
+    fn copy_media(&mut self, paths: &[PathBuf]) {
+        let en = self.p.en;
+        match system::copy_files(self.a.hwnd, paths) {
+            Ok(()) if paths.len() > 1 => self.success(&format!(
+                "{}: {} · {}",
+                tr(en, "Zkopírováno", "Copied"),
+                count(en, paths.len()),
+                tr(en, "vlož přes Ctrl+V", "paste with Ctrl+V"),
+            )),
             Ok(()) => self.success(tr(
-                self.p.en,
+                en,
                 "Zkopírováno · vlož přes Ctrl+V",
                 "File copied · paste with Ctrl+V",
             )),
             Err(msg) => self.notice = record::message(self.p.en, &msg),
         }
     }
-    pub fn feedback_ui(&mut self, ui: &mut Ui) {
+    /// Draws the notice above a page. The page below is laid out in its final
+    /// place. Shift its shapes by the returned distance to slide it there.
+    pub fn feedback_ui(&mut self, ui: &mut Ui) -> f32 {
+        let top = ui.cursor().top();
+        let height = if controls::compact(ui) { 34. } else { 40. };
+        let ctx = ui.ctx().clone();
+        // Work that ends at once must not flash a spinner.
+        let started = Id::new("work-started");
+        let now = ctx.input(|i| i.time);
+        let working = if self.files.pending || self.busy {
+            let since = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(started, || now));
+            let wait = 0.1 - (now - since);
+            if wait > 0. {
+                ctx.request_repaint_after(Duration::from_secs_f64(wait));
+            }
+            wait <= 0.
+        } else {
+            ctx.data_mut(|d| d.remove::<f64>(started));
+            false
+        };
+        let shown = working
+            || !self.notice.is_empty()
+            || self
+                .files
+                .feedback
+                .as_ref()
+                .is_some_and(|(_, time)| time.elapsed() < Duration::from_secs(3));
+        let space = if shown { height + ui.spacing().item_spacing.y } else { 0. };
+        let open = controls::glide(&ctx, Id::new("feedback-space"), space);
+        // Uncovered from above by the sliding page, never drawn under it.
+        let clip = ui.clip_rect();
+        ui.set_clip_rect(clip.with_max_y(clip.bottom().min(top + open)));
+        self.feedback_banner(ui, working, height);
+        ui.set_clip_rect(clip);
+        controls::snap(&ctx, open - space)
+    }
+    fn feedback_banner(&mut self, ui: &mut Ui, working: bool, height: f32) {
         let en = self.p.en;
         let error = !self.notice.is_empty();
-        let working = self.files.pending || self.busy;
         let (msg, color) = if working {
             (
                 if self.files.pending {
@@ -364,14 +468,7 @@ impl App {
             return;
         };
         let small = controls::compact(ui);
-        // The notice slides open and pushes the page down.
-        let shown = controls::enter(ui.ctx(), Id::new("feedback"), Id::new(msg).value());
-        let r = ui
-            .allocate_space(vec2(
-                ui.available_width(),
-                if small { 34. } else { 40. } * (0.4 + 0.6 * shown),
-            ))
-            .1;
+        let r = ui.allocate_space(vec2(ui.available_width(), height)).1;
         ui.painter().rect(
             r,
             8,
@@ -447,6 +544,7 @@ impl App {
             self.cancel_file_edit();
             return;
         };
+        let batch = self.files.batch.len();
         let small = controls::compact(ui);
         let mut accept = false;
         let mut cancel = false;
@@ -477,10 +575,13 @@ impl App {
                     ui.painter().text(
                         head.left_center() + vec2(if small { 34. } else { 42. }, 0.),
                         Align2::LEFT_CENTER,
-                        if trash {
-                            tr(en, "Přesunout do koše?", "Move to Recycle Bin?")
+                        if batch > 0 {
+                            tr(en, "Přesunout {} do koše?", "Move {} to Recycle Bin?")
+                                .replace("{}", &count(en, batch))
+                        } else if trash {
+                            tr(en, "Přesunout do koše?", "Move to Recycle Bin?").into()
                         } else {
-                            tr(en, "Přejmenovat soubor", "Rename file")
+                            tr(en, "Přejmenovat soubor", "Rename file").to_owned()
                         },
                         controls::font(if small { 18. } else { 23. }, true),
                         TEXT,
@@ -513,22 +614,36 @@ impl App {
                             ui.colored_label(MUTED, format!(".{ext}"));
                         });
                     } else {
+                        let names = self.files.batch.iter().map(|e| e.name.as_str());
+                        let names = names.collect::<Vec<_>>().join("\n");
+                        let mut name = e.name.clone();
+                        if batch > 1 {
+                            name += &format!(" + {}", count(en, batch - 1));
+                        }
                         ui.add(
                             Label::new(
-                                RichText::new(&e.name)
+                                RichText::new(name)
                                     .font(controls::font(if small { 16. } else { 19. }, true))
                                     .color(TEXT),
                             )
                             .truncate(),
                         )
-                        .on_hover_text(&e.name);
+                        .on_hover_text(if batch > 0 { &names } else { &e.name });
                         ui.colored_label(
                             MUTED,
-                            tr(
-                                en,
-                                "Soubor můžeš obnovit z koše.",
-                                "You can restore this file from the Recycle Bin.",
-                            ),
+                            if batch > 1 {
+                                tr(
+                                    en,
+                                    "Soubory můžeš obnovit z koše.",
+                                    "You can restore these files from the Recycle Bin.",
+                                )
+                            } else {
+                                tr(
+                                    en,
+                                    "Soubor můžeš obnovit z koše.",
+                                    "You can restore this file from the Recycle Bin.",
+                                )
+                            },
                         );
                     }
                     ui.add_space(if small { 8. } else { 16. });
@@ -567,23 +682,31 @@ impl App {
             self.notice.clear()
         } else if accept {
             if trash {
+                let mut list = std::mem::take(&mut self.files.batch);
+                if list.is_empty() {
+                    list.push(e);
+                }
                 self.cancel_file_edit();
                 self.files.pending = true;
                 let folder = self.p.folder.clone();
                 let a = self.a.clone();
                 std::thread::spawn(move || {
-                    let res = engine::trash_entry(
-                        &folder,
-                        &e.path,
-                        e.size,
-                        e.modified,
-                        &dir().join("thumbs"),
-                    );
-                    let _ = a.emit("trash-done", res.err());
+                    let thumbs = dir().join("thumbs");
+                    let errors: Vec<String> = list
+                        .iter()
+                        .filter_map(|e| {
+                            engine::trash_entry(&folder, &e.path, e.size, e.modified, &thumbs).err()
+                        })
+                        .collect();
+                    let first = errors.first().cloned().unwrap_or_default();
+                    let _ = a.emit("trash-done", (list.len(), errors.len(), first));
                 });
             } else if let Some((_, name)) = &self.files.rename {
                 match engine::rename_entry(&self.p.folder, &e, name, &dir().join("thumbs")) {
-                    Ok(_) => {
+                    Ok(path) => {
+                        if self.files.picked.remove(&e.path) {
+                            self.files.picked.insert(path);
+                        }
                         self.library_load();
                         self.success(tr(en, "Soubor přejmenován", "File renamed"))
                     }
@@ -596,6 +719,71 @@ impl App {
         self.cancel_file_edit();
         self.files.dirty = false;
         self.lib = engine::library(&self.p.folder);
+        let lib: HashSet<&PathBuf> = self.lib.iter().map(|e| &e.path).collect();
+        self.files.picked.retain(|p| lib.contains(p));
+    }
+    fn export(&mut self, files: Vec<PathBuf>) {
+        if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+            self.work(move |cancel| engine::export(&files, &folder, cancel));
+        }
+    }
+    /// Actions for the selected files. It stays at the bottom while the list scrolls.
+    fn selection_bar(&mut self, ui: &mut Ui, order: &[usize], small: bool) -> Option<&'static str> {
+        let en = self.p.en;
+        let files = order.iter().map(|&i| &self.lib[i]);
+        let picked = files.filter(|e| self.files.picked.contains(&e.path));
+        let (n, size) = picked.fold((0, 0), |(n, size), e| (n + 1, size + e.size));
+        if n == 0 {
+            return None;
+        }
+        let view = ui.clip_rect();
+        let h = if small { 40. } else { 50. };
+        let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), view.bottom() - h - 8.0..=view.bottom() - 8.);
+        // Files under the bar must not react.
+        ui.interact(r, ui.id().with("selection"), Sense::click());
+        ui.painter().rect(
+            r,
+            10,
+            Color32::from_rgb(38, 38, 44),
+            Stroke::new(1.0_f32, Color32::from_rgb(70, 70, 80)),
+            StrokeKind::Inside,
+        );
+        let mut action = None;
+        let side = if small { 30. } else { 36. };
+        let mut x = r.right() - 6.;
+        for (key, icon, hint, color) in [
+            ("clear", "hide", tr(en, "Zrušit výběr · Esc", "Clear selection · Esc"), TEXT),
+            ("trash", "trash", tr(en, "Přesunout vybrané do koše", "Move selected to recycle bin"), RED),
+            ("export", "download", tr(en, "Exportovat do složky", "Export to folder"), TEXT),
+            ("share", "share", tr(en, "Sdílet · kopírovat vybrané", "Share · copy selected"), TEXT),
+        ] {
+            let at = Rect::from_center_size(pos2(x - side / 2., r.center().y), Vec2::splat(side));
+            x -= side + 3.;
+            // One job at a time. Its progress is shown at the top.
+            let enabled = key != "export" || !self.busy;
+            ui.add_enabled_ui(enabled, |ui| {
+                if icon_button(ui, &self.icons, at, icon, hint, color) && enabled {
+                    action = Some(key)
+                }
+            });
+        }
+        if n < order.len() {
+            let label = tr(en, "Vybrat vše", "Select all");
+            let w = if small { 82. } else { 104. };
+            let at = Rect::from_min_size(pos2(x - w, r.center().y - side / 2.), vec2(w, side));
+            if controls::choice(ui, at, label, false).clicked() {
+                action = Some("all")
+            }
+            x -= w + 6.;
+        }
+        let mut text = format!("{}: {n}", tr(en, "Vybráno", "Selected"));
+        if !small {
+            text += &format!("  ·  {}", share::bytes(size));
+        }
+        let font = controls::font(if small { 12.5 } else { 14. }, true);
+        let g = controls::single_line(ui, &text, font, TEXT, x - r.left() - 14.);
+        ui.painter().galley(pos2(r.left() + 14., r.center().y - g.size().y / 2.), g, TEXT);
+        action
     }
     pub fn library_ui(&mut self, ui: &mut Ui) {
         let en = self.p.en;
@@ -716,9 +904,13 @@ impl App {
             );
         }
         self.files.receive_thumbnail(ui.ctx());
+        let selecting = order.iter().any(|&i| self.files.picked.contains(&self.lib[i].path));
+        let typing = ui.ctx().wants_keyboard_input();
+        let mut all = !typing && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::A));
         let mut action = None;
-        for i in order {
+        for &i in &order {
             let e = &self.lib[i];
+            let picked = self.files.picked.contains(&e.path);
             ui.push_id(i, |ui| {
                 let r = ui
                     .allocate_space(vec2(ui.available_width(), if small { 94. } else { 100. }))
@@ -753,10 +945,10 @@ impl App {
                     ));
                 }
                 let open = open.on_hover_cursor(CursorIcon::PointingHand);
-                let hover = ui.ctx().animate_bool(open.id.with("hover"), open.hovered());
+                let hover = controls::hover(ui.ctx(), open.id.with("hover"), open.hovered());
                 let bg = PANEL.lerp_to_gamma(Color32::from_rgb(33, 33, 38), hover);
-                ui.painter()
-                    .rect(r, 9, bg, Stroke::new(1.0_f32, LINE), StrokeKind::Inside);
+                let line = if picked { Stroke::new(1.5_f32, green()) } else { Stroke::new(1.0_f32, LINE) };
+                ui.painter().rect(r, 9, bg, line, StrokeKind::Inside);
                 ui.painter().rect_filled(area, 6, Color32::from_gray(8));
                 if let Some(tex) = self.files.thumb(ui.ctx(), e, self.a.hwnd != 0) {
                     let size = tex.size_vec2();
@@ -842,8 +1034,18 @@ impl App {
                 );
                 ui.painter()
                     .galley(pos2(x, body.center().y + 4.), meta, MUTED);
+                let keys = ui.input(|i| i.modifiers);
                 if open.clicked() {
-                    action = Some((i, "preview"))
+                    // While files are selected, a click changes the selection.
+                    let pick = selecting || keys.command || keys.shift;
+                    action = Some((i, if pick { "pick" } else { "preview" }))
+                }
+                if selecting || ui.rect_contains_pointer(r) {
+                    let at = Rect::from_center_size(area.right_top() + vec2(-15., 15.), Vec2::splat(28.));
+                    let label = tr(en, "Vybrat", "Select");
+                    if controls::checkbox_at(ui, at, &mut picked.clone(), label).clicked() {
+                        action = Some((i, "pick"))
+                    }
                 }
                 for (bounds, icon, hint, fg) in [
                     (rename, "rename", tr(en, "Přejmenovat", "Rename"), TEXT),
@@ -872,7 +1074,38 @@ impl App {
                 }
             });
         }
-        if let Some((i, what)) = action {
+        let bar = self.selection_bar(ui, &order, small);
+        if selecting {
+            // The last file can scroll above the bar.
+            ui.add_space(if small { 50. } else { 62. });
+        }
+        let chosen = |app: &Self| -> Vec<engine::Entry> {
+            let files = order.iter().map(|&i| app.lib[i].clone());
+            files.filter(|e| app.files.picked.contains(&e.path)).collect()
+        };
+        let paths = |app: &Self| chosen(app).into_iter().map(|e| e.path).collect::<Vec<_>>();
+        match bar {
+            Some("clear") => self.files.picked.clear(),
+            Some("share") => self.copy_media(&paths(self)),
+            Some("export") => self.export(paths(self)),
+            Some("trash") => {
+                let list = chosen(self);
+                self.notice.clear();
+                self.files.feedback = None;
+                self.delete = self.lib.iter().position(|e| e.path == list[0].path);
+                self.files.batch = list;
+            }
+            Some(_) => all = true,
+            None => {}
+        }
+        if all {
+            self.files.picked.extend(order.iter().map(|&i| self.lib[i].path.clone()));
+        }
+        if let Some((i, "pick")) = action {
+            let list: Vec<&Path> = order.iter().map(|&i| self.lib[i].path.as_path()).collect();
+            let at = order.iter().position(|&n| n == i).unwrap();
+            self.files.pick(&list, at, ui.input(|i| i.modifiers));
+        } else if let Some((i, what)) = action {
             self.notice.clear();
             self.files.feedback = None;
             let e = &self.lib[i];
@@ -889,7 +1122,7 @@ impl App {
                     ));
                     self.files.focus = true
                 }
-                "share" => self.copy_media(&e.path.clone()),
+                "share" => self.copy_media(std::slice::from_ref(&e.path.clone())),
                 "folder" => {
                     if let Err(msg) = system::explore(&e.path, true) {
                         self.notice = record::message(en, &msg)
@@ -1165,10 +1398,12 @@ impl App {
                 2,
                 TEXT,
             );
-            ui.painter().circle_filled(
+            let over = controls::hover(ui.ctx(), level.id, level.hovered() || level.dragged());
+            controls::knob(
+                ui.painter(),
                 pos2(level_bar.left() + level_w * shown, y),
-                if level.hovered() || level.dragged() { 5.5 } else { 4. },
-                TEXT,
+                4.5,
+                over,
             );
             let seek = ui
                 .interact(rail, ui.id().with("seek"), Sense::click_and_drag())
@@ -1247,15 +1482,8 @@ impl App {
             ui.painter()
                 .rect_filled(bar, 2, Color32::from_rgb(59, 59, 65));
             ui.painter().rect_filled(bar.with_max_x(x), 2, TEXT);
-            ui.painter().circle_filled(
-                pos2(x, y),
-                if seek.hovered() || seek.dragged() {
-                    6.
-                } else {
-                    4.5
-                },
-                TEXT,
-            );
+            let over = controls::hover(ui.ctx(), seek.id, seek.hovered() || seek.dragged());
+            controls::knob(ui.painter(), pos2(x, y), 5., over);
             if playing || change || play || duration == 0. || mute || new_volume.is_some() {
                 ui.ctx()
                     .request_repaint_after(Duration::from_millis(if full || !small {
@@ -1309,7 +1537,7 @@ impl App {
         let file = v.path.clone();
         let (start, end) = (v.start, v.end);
         if copy {
-            self.copy_media(&file)
+            self.copy_media(std::slice::from_ref(&file))
         }
         if cut || close {
             self.close_preview();
@@ -1491,6 +1719,38 @@ fn hidden_playback_and_release() {
     assert!(!target.exists());
 }
 
+#[test]
+fn a_full_thumbnail_cache_drops_only_the_oldest() {
+    let ctx = Context::default();
+    let mut files = FileUI::default();
+    let entry = |i: usize| engine::Entry {
+        path: format!("{i}.mp4").into(),
+        name: String::new(),
+        kind: "video",
+        size: 0,
+        modified: 0,
+    };
+    let key = |i: usize| (entry(i).path, 0, 0);
+    let add = |files: &mut FileUI, i: usize| {
+        let _ = ctx.run(Default::default(), |ctx| {
+            // The first row stays on the screen the whole time.
+            files.thumb(ctx, &entry(0), false);
+            let (tx, rx) = mpsc::channel();
+            tx.send((key(i), Some(ColorImage::new([1, 1], Color32::RED)))).unwrap();
+            files.loading = Some(rx);
+            files.receive_thumbnail(ctx);
+        });
+    };
+    for i in 0..THUMBS + 10 {
+        add(&mut files, i);
+    }
+    assert_eq!(files.thumbs.len(), THUMBS);
+    assert!(files.thumbs.contains_key(&key(0)));
+    for i in 1..=10 {
+        assert!(!files.thumbs.contains_key(&key(i)), "{i}");
+    }
+    assert!((11..THUMBS + 10).all(|i| files.thumbs.contains_key(&key(i))));
+}
 #[cfg(test)]
 pub(crate) fn check_clip_frame(path: &Path) {
     unsafe {

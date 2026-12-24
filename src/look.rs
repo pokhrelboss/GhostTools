@@ -26,6 +26,8 @@ pub struct Settings {
     pub uses: std::collections::BTreeMap<String, u32>,
     pub corner: usize,
     pub opacity: u8,
+    /// Liquid glass: a frosted backdrop behind a see-through background.
+    pub glass: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -38,6 +40,7 @@ impl Default for Settings {
             uses: Default::default(),
             corner: 0,
             opacity: 91,
+            glass: false,
         }
     }
 }
@@ -46,9 +49,34 @@ impl Settings {
         (self.opacity.clamp(20, 100) as f32 * 2.55).round() as u8
     }
 }
-pub fn apply(ctx: &Context, s: &Settings) {
+pub fn apply(ctx: &Context, s: &Settings, hwnd: isize) {
     layout::set_accent(s.accent);
-    ctx.style_mut(|style| style.animation_time = 0.13 * s.motion.min(300) as f32 / 100.);
+    // Only a window created as transparent can show the backdrop.
+    let on = s.glass && glass::READY.load(SeqCst);
+    layout::set_glass(on);
+    glass::attach(hwnd, on);
+    let time = if system_motion() {
+        layout::MOTION * s.motion.min(300) as f32 / 100.
+    } else {
+        0.
+    };
+    ctx.style_mut(|style| {
+        style.animation_time = time;
+        style.scroll_animation = if time > 0. {
+            Default::default()
+        } else {
+            eframe::egui::style::ScrollAnimation::none()
+        };
+        style.visuals.panel_fill = layout::bg();
+    });
+}
+/// False when animations are turned off in Windows accessibility settings.
+fn system_motion() -> bool {
+    let mut on = 1i32;
+    unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0);
+    }
+    on != 0 || cfg!(test)
 }
 const ACCENTS: [[u8; 3]; 6] = [
     [120, 180, 255],
@@ -89,16 +117,16 @@ impl App {
             res.widget_info(|| {
                 WidgetInfo::selected(WidgetType::RadioButton, true, on, format!("#{i}"))
             });
-            let over = ui
-                .ctx()
-                .animate_bool(res.id, res.hovered() || res.has_focus());
+            let over = controls::hover(ui.ctx(), res.id, res.hovered() || res.has_focus());
             let radius = if small { 7. } else { 9. };
-            ui.painter().circle_filled(at, radius + over, c);
-            let ring = ui.ctx().animate_bool(res.id.with("on"), on);
+            ui.painter()
+                .circle_filled(at, radius + 3.5, c.gamma_multiply(0.3 * over));
+            ui.painter().circle_filled(at, radius, c);
+            let ring = controls::hover(ui.ctx(), res.id.with("on"), on);
             if ring > 0. {
                 ui.painter().circle_stroke(
                     at,
-                    radius + 1. + 2.5 * ring,
+                    radius + 3.5,
                     Stroke::new(1.5_f32, TEXT.gamma_multiply(ring)),
                 );
             }
@@ -138,6 +166,15 @@ impl App {
             ],
         );
         look.motion = motion.parse().unwrap_or(100);
+        if !system_motion() {
+            controls::hint(
+                ui,
+                t(
+                    "Animace jsou vypnuté v nastavení Windows.",
+                    "Animations are turned off in Windows settings.",
+                ),
+            );
+        }
         dropdown(
             ui,
             "start-page",
@@ -219,6 +256,19 @@ impl App {
                 look.hidden.clear();
             }
         }
+        let mut glass = look.glass;
+        if setting(
+            ui,
+            &mut glass,
+            t("Liquid glass", "Liquid glass"),
+            t(
+                "Průsvitné pozadí s rozmazaným sklem. Zapne se po restartu GhostTools. Potřebuje zapnuté efekty průhlednosti ve Windows.",
+                "A see-through background with frosted glass. It turns on after you restart GhostTools. Needs transparency effects in Windows.",
+            ),
+            false,
+        ) {
+            look.glass = glass;
+        }
         ui.add_space(8.);
         if layout::action_cell(ui, t("Výchozí vzhled", "Reset look"), false) {
             *look = Settings {
@@ -228,7 +278,12 @@ impl App {
             };
         }
         if *look != before {
-            apply(ui.ctx(), look);
+            apply(ui.ctx(), look, self.a.hwnd);
+            ui.ctx().request_repaint();
         }
     }
 }
+
+#[cfg(test)]
+#[path = "look_tests.rs"]
+mod tests;

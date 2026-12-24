@@ -1,6 +1,8 @@
 use super::*;
 use controls::{font, tabs};
 use look::Order;
+/// Length of a normal move, in seconds. See the lengths in `controls`.
+pub const MOTION: f32 = 0.15;
 pub const BG: Color32 = Color32::from_rgb(11, 11, 14);
 pub const PANEL: Color32 = Color32::from_rgb(19, 19, 22);
 pub const FIELD: Color32 = Color32::from_rgb(25, 25, 29);
@@ -10,6 +12,22 @@ pub const MUTED: Color32 = Color32::from_rgb(182, 182, 191);
 pub const DEFAULT_ACCENT: Color32 = Color32::from_rgb(96, 229, 160);
 pub const RED: Color32 = Color32::from_rgb(255, 116, 126);
 static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+static GLASS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The background of the liquid glass look.
+pub fn glass_bg() -> Color32 {
+    Color32::from_rgba_unmultiplied(11, 11, 14, 130)
+}
+/// The background. With liquid glass it keeps some transparency, so the
+/// frosted backdrop of Windows shows through.
+pub fn bg() -> Color32 {
+    if glass() { glass_bg() } else { BG }
+}
+pub fn glass() -> bool {
+    GLASS.load(SeqCst)
+}
+pub fn set_glass(on: bool) {
+    GLASS.store(on, SeqCst)
+}
 /// The accent colour. Green unless the user picked another one.
 pub fn green() -> Color32 {
     let [r, g, b, a] = ACCENT.load(SeqCst).to_le_bytes();
@@ -35,11 +53,19 @@ pub fn tr(en: bool, c: &'static str, e: &'static str) -> &'static str {
 fn roomy(width: f32, tight: f32, full: f32) -> f32 {
     remap_clamp(width, 760.0..=980.0, tight..=full)
 }
+fn windows_font(file: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:/Windows".into())).join("Fonts").join(file)
+}
 pub fn theme(ctx: &Context) -> HashMap<String, TextureHandle> {
     // GhostTools has only a dark look. Without this egui follows Windows and replaces
     // the style below with its own light one, under the same white labels.
     ctx.set_theme(eframe::egui::Theme::Dark);
     let mut fonts = FontDefinitions::default();
+    // The last resort, for the symbol library.
+    if let Ok(bytes) = fs::read(windows_font("seguisym.ttf")) {
+        fonts.font_data.insert("symbols".into(), FontData::from_owned(bytes).into());
+        fonts.families.get_mut(&FontFamily::Proportional).unwrap().push("symbols".into());
+    }
     let mut style = Style::default();
     for (family, name, path) in [
         (FontFamily::Proportional, "regular", "segoeui.ttf"),
@@ -50,11 +76,7 @@ pub fn theme(ctx: &Context) -> HashMap<String, TextureHandle> {
             "segoeuib.ttf",
         ),
     ] {
-        let data = fs::read(
-            PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:/Windows".into()))
-                .join("Fonts")
-                .join(path),
-        );
+        let data = fs::read(windows_font(path));
         let mut names = fonts.families[&FontFamily::Proportional].clone();
         if let Ok(bytes) = data {
             fonts.font_data.insert(
@@ -79,7 +101,7 @@ pub fn theme(ctx: &Context) -> HashMap<String, TextureHandle> {
     style.interaction.tooltip_grace_time = 0.;
     style.spacing.tooltip_width = 300.;
     v.window_fill = PANEL;
-    v.panel_fill = BG;
+    v.panel_fill = bg();
     v.extreme_bg_color = FIELD;
     v.faint_bg_color = FIELD;
     v.selection.bg_fill = Color32::from_gray(72);
@@ -115,7 +137,7 @@ pub fn theme(ctx: &Context) -> HashMap<String, TextureHandle> {
     style.spacing.item_spacing = vec2(6., 7.);
     style.spacing.interact_size.y = 29.;
     style.spacing.button_padding = vec2(9., 4.);
-    style.animation_time = 0.13;
+    style.animation_time = MOTION;
     ctx.set_style(style);
     let mut raw: HashMap<String, String> =
         serde_json::from_str(include_str!("../ui/icons.json")).unwrap();
@@ -170,8 +192,9 @@ fn text(p: &Painter, pos: Pos2, s: &str, size: f32, c: Color32, bold: bool) {
         c,
     );
 }
+/// Hover fill. `Color32::TRANSPARENT` leaves what is below visible.
 fn fade(ui: &Ui, r: Rect, c: Color32, rs: &Response, rad: u8) -> f32 {
-    let amt = ui.ctx().animate_bool(rs.id, rs.hovered());
+    let amt = controls::hover(ui.ctx(), rs.id, rs.hovered());
     ui.painter()
         .rect_filled(r, rad, c.lerp_to_gamma(Color32::from_rgb(33, 33, 38), amt));
     amt
@@ -278,13 +301,21 @@ pub(super) fn matches_query(t: &V, q: &str) -> bool {
 }
 // Keep the scrollbar in the window gutter, outside the clickable cards and stars
 // and inside the edge that resizes the window.
-fn scroll(ui: &mut Ui, key: impl std::hash::Hash, reset: bool, draw: impl FnOnce(&mut Ui)) {
-    // A new page rises into place. The header and the menu stay still.
-    let shown = controls::enter(ui.ctx(), Id::new("page"), Id::new(&key).value());
-    let mut region = ui.available_rect_before_wrap();
-    region.min.y += (10. * (1. - shown)).round();
+/// `page` names what is shown. Another page fades in, while `key` may also hold
+/// a filter that changes with every typed letter.
+fn scroll(
+    ui: &mut Ui,
+    page: impl std::hash::Hash,
+    key: impl std::hash::Hash,
+    reset: bool,
+    draw: impl FnOnce(&mut Ui),
+) {
+    // Only the opacity changes. The page is laid out once, in its final place.
+    let shown = controls::enter(ui.ctx(), Id::new("page"), Id::new(page).value());
+    let region = ui.available_rect_before_wrap();
     let full = region.with_max_x(ui.ctx().input(|i| i.screen_rect().right()) - resize::EDGE as f32);
     let mut surface = ui.new_child(UiBuilder::new().max_rect(full));
+    surface.multiply_opacity(0.25 + 0.75 * shown);
     let theme = ui.style().clone();
     let colors = &mut surface.visuals_mut().widgets;
     colors.inactive.bg_fill = Color32::from_rgb(64, 64, 71);
@@ -293,8 +324,8 @@ fn scroll(ui: &mut Ui, key: impl std::hash::Hash, reset: bool, draw: impl FnOnce
     let bar = &mut surface.spacing_mut().scroll;
     bar.floating = true;
     bar.floating_allocated_width = 0.;
-    bar.bar_width = 7.;
-    bar.floating_width = 5.;
+    bar.bar_width = 6.;
+    bar.floating_width = 6.;
     bar.bar_outer_margin = 0.;
     bar.handle_min_length = 25.;
     bar.foreground_color = false;
@@ -312,7 +343,6 @@ fn scroll(ui: &mut Ui, key: impl std::hash::Hash, reset: bool, draw: impl FnOnce
     }
     scroller.show(&mut surface, |content| {
         content.set_style(theme);
-        content.multiply_opacity(0.25 + 0.75 * shown);
         content.set_max_width(region.width());
         content.set_clip_rect(content.clip_rect().intersect(region.expand2(vec2(1., 0.))));
         draw(content)
@@ -320,8 +350,9 @@ fn scroll(ui: &mut Ui, key: impl std::hash::Hash, reset: bool, draw: impl FnOnce
 }
 impl App {
     pub(super) fn open_tool(&mut self, i: usize) {
-        let capture = self.items[i]["id"] == "capture";
-        let clips = self.items[i]["id"] == "clipping";
+        if !self.tab_for(i) {
+            return;
+        }
         self.selected = i;
         if let Some(id) = self.items[i]["id"].as_str() {
             let uses = self.p.look.uses.entry(id.into()).or_default();
@@ -331,21 +362,17 @@ impl App {
         self.click_session.confirm_clear = false;
         self.display.confirm_reset();
         self.paths.clear();
-        self.go(if capture {
-            "capture"
-        } else if clips {
-            "clipping"
-        } else {
-            "tool"
-        });
+        self.go(self.tool_page(i));
     }
 
+    /// Switches between Compact and Expanded after the current frame. Half of a
+    /// frame in each layout would flash for a moment.
     pub fn toggle(&mut self) {
+        self.flip = true;
+        self.a.ctx.request_repaint();
+    }
+    fn switch_mode(&mut self) {
         let ctx = &self.a.ctx;
-        let r = ctx.input(|i| i.screen_rect());
-        if self.animate.is_some() {
-            return;
-        }
         // Native SW_RESTORE after a tray launch does not update winit's
         // VISIBLE flag. Resizable and the size limits reapply it, hiding the
         // restored window.
@@ -355,7 +382,7 @@ impl App {
         }
         self.p.compact = !self.p.compact;
         ctx.send_viewport_cmd(ViewportCommand::Resizable(true));
-        // The animation passes through sizes outside both modes.
+        // The limits of the new mode follow once the window has its size.
         self.limits = None;
         ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(resize::limits(true, false).0));
         ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(Vec2::INFINITY));
@@ -368,11 +395,13 @@ impl App {
                 self.p.size
             },
         );
-        self.animate = Some((Instant::now(), r.size(), size));
         let saved = self.p.positions[self.p.compact as usize].map(Pos2::from);
         if let Some(at) = self.window_anchor(saved, size) {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at))
         }
+        // One step to the final size. Growing the window frame by frame would lay
+        // out every size between the modes. The new page fades in instead.
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         ctx.request_repaint();
     }
     fn window_anchor(&self, saved: Option<Pos2>, size: Vec2) -> Option<Pos2> {
@@ -413,11 +442,20 @@ impl App {
             self.suite.portal.stop();
         }
         self.storage.leave();
-        self.vision = Default::default();
+        let items = &self.items;
+        if self.tabs.has(|i| matches!(items[i]["type"].as_str(), Some("ocr" | "translate"))) {
+            self.vision.pause();
+        } else {
+            self.vision = Default::default();
+        }
+        if !matches!(id, "tools" | "favorites") {
+            self.tabs.adding = false;
+        }
         self.sorter.leave();
         self.phone.leave();
         self.mixer.stop_listening();
         self.cancel_file_edit();
+        self.files.picked.clear();
         self.files.feedback = None;
         self.preview = None;
         self.cancel_bind();
@@ -499,8 +537,8 @@ impl App {
             r.width() < 180.,
         );
         let recording = state.recording;
-        // Filled in once the active row is known, so it stays behind the labels.
-        let pill = ui.painter().add(Shape::Noop);
+        let mut pill = None;
+        let mut labels = vec![];
         if active {
             let label = if recording {
                 format!("REC  {}", overlay::elapsed(state.elapsed))
@@ -525,7 +563,8 @@ impl App {
                 .interact(rect, ui.id().with("status"), Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
             let accent = if recording { RED } else { green() };
-            let tint = if status.hovered() { 0.18 } else { 0.09 };
+            let over = controls::hover(ui.ctx(), status.id, status.hovered());
+            let tint = 0.09 + 0.09 * over;
             ui.painter()
                 .rect_filled(rect, 7, BG.lerp_to_gamma(accent, tint));
             ui.painter().circle_filled(
@@ -584,39 +623,28 @@ impl App {
                 || (id == "tools"
                     && (matches!(self.page.as_str(), "tool" | "clipping")
                         || (self.page == "capture" && !recording)));
-            let mut color = Color32::from_rgb(205, 205, 214);
+            let color = Color32::from_rgb(205, 205, 214);
             if on {
                 // A resized or rearranged menu moves the pill without a slide.
+                // It slides within a group. Between the two groups it would cross
+                // half of the window and the activity badge, so it fades in.
                 let key = (small, recording, r.height() as i32);
-                let y = controls::glide(ui.ctx(), ui.id().with(("pill", key)), rect.top());
-                let away = ((y - rect.top()).abs() / rect.height()).min(1.);
-                color = BG.lerp_to_gamma(color, away);
-                ui.painter().set(
-                    pill,
-                    Shape::rect_filled(
-                        Rect::from_min_size(pos2(rect.left(), y), rect.size()),
-                        if small { 6 } else { 9 },
-                        TEXT,
-                    ),
-                );
+                let y = controls::glide(ui.ctx(), ui.id().with(("pill", key, i < 5)), rect.top());
+                let shown = controls::enter(ui.ctx(), ui.id().with("pill-group"), (i < 5) as u64);
+                // At rest it has exactly the place of its row.
+                let y = if y == rect.top() { y } else { controls::snap(ui.ctx(), y) };
+                pill = Some((Rect::from_min_size(pos2(rect.left(), y), rect.size()), shown));
             } else {
                 fade(
                     ui,
                     rect,
-                    Color32::from_rgb(16, 16, 19),
+                    Color32::TRANSPARENT,
                     &res,
                     if small { 6 } else { 9 },
                 );
             }
             let py = rect.center().y;
             let center = pos2(ox + if small { 16. } else { 23. }, py);
-            self.icon(
-                ui.painter(),
-                id,
-                center,
-                if small { 15. } else { 18. },
-                if id == "capture" && !on { RED } else { color },
-            );
             let x = ox
                 + if small {
                     32.
@@ -633,8 +661,8 @@ impl App {
                 color,
                 rect.right() - x - 3.,
             );
-            ui.painter()
-                .galley(pos2(x, py - galley.size().y * 0.5), galley, color);
+            let tint = if id == "capture" { RED } else { color };
+            labels.push((rect, id, center, tint, pos2(x, py - galley.size().y * 0.5), galley));
             if res.clicked() {
                 match id {
                     "folder" => self.open_output(),
@@ -643,6 +671,28 @@ impl App {
                         self.items = catalog(!en);
                     }
                     _ => self.go(id),
+                }
+            }
+        }
+        // Light labels, the pill, then dark labels only where the pill is. The
+        // text stays readable at every moment of the slide.
+        let size = if small { 15. } else { 18. };
+        let solid = |rect: Rect| pill.is_some_and(|(at, shown)| at == rect && shown >= 1.);
+        for (rect, id, center, tint, at, galley) in &labels {
+            if !solid(*rect) {
+                self.icon(ui.painter(), id, *center, size, *tint);
+                ui.painter().galley(*at, galley.clone(), *tint);
+            }
+        }
+        if let Some((pill, shown)) = pill {
+            let p = ui.painter().with_clip_rect(pill.intersect(ui.clip_rect()));
+            p.rect_filled(pill, if small { 6 } else { 9 }, TEXT.gamma_multiply(shown));
+            // Grey on grey is unreadable, so the ink changes in one step.
+            let ink = if shown < 0.45 { TEXT } else { BG };
+            for (rect, id, center, _, at, galley) in labels {
+                if rect.intersects(pill) {
+                    self.icon(&p, id, center, size, ink);
+                    p.galley_with_override_text_color(at, galley, ink);
                 }
             }
         }
@@ -743,9 +793,7 @@ impl App {
             } else {
                 Color32::from_rgb(41, 41, 47)
             };
-            let hover = ui
-                .ctx()
-                .animate_bool(resp.id.with("hover"), resp.hovered());
+            let hover = controls::hover(ui.ctx(), resp.id.with("hover"), resp.hovered());
             let fg = if framed {
                 Color32::from_rgb(212, 212, 219)
             } else {
@@ -855,6 +903,10 @@ impl App {
                 }
             }
         }
+        if self.can_add_tab() {
+            right -= h + 4.;
+            self.tab_button(ui, Rect::from_center_size(pos2(right + h / 2., cy), Vec2::splat(h)));
+        }
         let title = Rect::from_min_max(
             pos2(left, r.top()),
             pos2((right - 6.).max(left + 20.), r.bottom()),
@@ -912,9 +964,9 @@ impl App {
                 let b = ui
                     .interact(clear, id.with("clear"), Sense::click())
                     .on_hover_cursor(CursorIcon::PointingHand);
-                if b.hovered() {
-                    ui.painter().rect_filled(clear, 6, Color32::from_gray(53));
-                }
+                let over = controls::hover(ui.ctx(), b.id, b.hovered());
+                ui.painter()
+                    .rect_filled(clear, 6, Color32::from_gray(53).gamma_multiply(over));
                 self.icon(ui.painter(), "hide", clear.center(), 15., TEXT);
                 if b.clicked() {
                     self.search.clear();
@@ -1010,24 +1062,12 @@ impl App {
             resp.widget_info(|| {
                 WidgetInfo::selected(WidgetType::SelectableLabel, true, active, name)
             });
-            let hover = resp.hovered() || resp.has_focus();
-            let bg = PANEL.lerp_to_gamma(
-                tint,
-                if active {
-                    0.14
-                } else if hover {
-                    0.08
-                } else {
-                    0.
-                },
-            );
-            let border = if active {
-                tint
-            } else if hover {
-                LINE.lerp_to_gamma(tint, 0.5)
-            } else {
-                LINE
-            };
+            let over = resp.hovered() || resp.has_focus();
+            let over = controls::hover(ui.ctx(), resp.id, over);
+            let on = controls::hover(ui.ctx(), resp.id.with("on"), active);
+            let mix = |over: f32, full: f32| over + (full - over) * on;
+            let bg = PANEL.lerp_to_gamma(tint, mix(0.08 * over, 0.14));
+            let border = LINE.lerp_to_gamma(tint, mix(0.5 * over, 1.));
             let p = ui.painter();
             p.rect(
                 rect,
@@ -1059,7 +1099,7 @@ impl App {
                     },
                     true,
                 ),
-                if active { tint } else { TEXT },
+                TEXT.lerp_to_gamma(tint, on),
             );
         }
         ui.add_space(if small { 5. } else { 10. });
@@ -1144,9 +1184,11 @@ impl App {
                 true
             }
         });
+        let key = (cat, fav, self.searching, self.p.group);
         scroll(
             ui,
-            (cat, fav, self.searching, self.p.group),
+            (key, small),
+            key,
             query_changed,
             |ui| {
                 let screen = ui.ctx().input(|i| i.screen_rect().size());
@@ -1332,9 +1374,7 @@ impl App {
                     let report = ui
                         .interact(badge, ui.id().with(("report", id)), Sense::click())
                         .on_hover_cursor(CursorIcon::PointingHand);
-                    let badge_hover = ui
-                        .ctx()
-                        .animate_bool(report.id.with("hover"), report.hovered());
+                    let badge_hover = controls::hover(ui.ctx(), report.id.with("hover"), report.hovered());
                     let flagged = self.p.notes.contains_key(id);
                     let tip = if flagged {
                         tr(en, "Upravit poznámku", "Edit private note")
@@ -1421,9 +1461,7 @@ impl App {
                     let fav_btn = ui
                         .interact(star, ui.id().with(("star", id)), Sense::click())
                         .on_hover_cursor(CursorIcon::PointingHand);
-                    let hover = ui
-                        .ctx()
-                        .animate_bool(fav_btn.id.with("glow"), fav_btn.hovered());
+                    let hover = controls::hover(ui.ctx(), fav_btn.id.with("glow"), fav_btn.hovered());
                     if hover > 0. {
                         p.rect_filled(star, 7, Color32::from_rgb(41, 41, 47).gamma_multiply(hover));
                     }
@@ -1431,7 +1469,7 @@ impl App {
                         &p,
                         if has { "starred" } else { "favorites" },
                         star.center(),
-                        (if small { 15. } else { 18. }) * (1. + 0.10 * hover),
+                        if small { 15. } else { 18. },
                         if has {
                             Color32::from_rgb(255, 205, 118)
                         } else {
@@ -1451,12 +1489,18 @@ impl App {
                         self.go("report");
                         break;
                     }
-                    if res.clicked() {
+                    let ctrl = ui.input(|k| k.modifiers.command);
+                    let mut tab = res.middle_clicked() || res.clicked() && ctrl;
+                    if res.clicked() && !ctrl {
                         self.open_tool(i);
                         break;
                     }
                     let mut hide = false;
                     res.context_menu(|ui| {
+                        if ui.button(tr(en, "Otevřít v nové kartě", "Open in a new tab")).clicked() {
+                            tab = true;
+                            ui.close_menu();
+                        }
                         let hidden = self.p.look.hidden.contains(id);
                         if ui
                             .button(if hidden {
@@ -1470,6 +1514,11 @@ impl App {
                             ui.close_menu();
                         }
                     });
+                    if tab {
+                        self.tabs.adding = true;
+                        self.open_tool(i);
+                        break;
+                    }
                     if hide && !self.p.look.hidden.remove(id) {
                         self.p.look.hidden.insert(id.into());
                     }
@@ -1508,6 +1557,12 @@ impl App {
         );
     }
     pub fn draw(&mut self, ctx: &Context) {
+        self.draw_page(ctx);
+        if std::mem::take(&mut self.flip) {
+            self.switch_mode();
+        }
+    }
+    fn draw_page(&mut self, ctx: &Context) {
         popup::begin_frame(ctx, self.p.en);
         if self.guide.open {
             self.guide_ui(ctx);
@@ -1517,24 +1572,7 @@ impl App {
             self.hello_ui(ctx);
             return;
         }
-        if let Some((start, a, b)) = self.animate {
-            // Follows the chosen speed. 0.18 s with the default animations.
-            let time = ctx.style().animation_time * 1.4;
-            let x = if time > 0. {
-                (start.elapsed().as_secs_f32() / time).min(1.)
-            } else {
-                1.
-            };
-            eframe::SMOOTH.store(true, SeqCst);
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(
-                a + (b - a) * (1. - (1. - x).powi(3)),
-            ));
-            if x >= 1. {
-                self.animate = None;
-            } else {
-                ctx.request_repaint()
-            }
-        } else if !self.first
+        if !self.first
             && ctx.input(|i| {
                 !i.viewport().fullscreen.unwrap_or(false)
                     && !i.viewport().minimized.unwrap_or(false)
@@ -1559,9 +1597,7 @@ impl App {
                 }
             }
         }
-        if self.animate.is_none() {
-            self.limit_window(ctx);
-        }
+        self.limit_window(ctx);
         if self.p.free_size {
             self.free_window(ctx);
         }
@@ -1570,7 +1606,7 @@ impl App {
         }
         if self.preview.is_some() {
             CentralPanel::default()
-                .frame(Frame::new().fill(BG))
+                .frame(Frame::new().fill(bg()))
                 .show(ctx, |ui| self.preview_ui(ui));
             return;
         }
@@ -1578,7 +1614,6 @@ impl App {
             && self.items[self.selected]["id"] == "finder"
             && self.tool.inspecting()
             && ctx.input(|i| i.screen_rect().width() < 580.)
-            && self.animate.is_none()
         {
             if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::M)) {
                 self.toggle();
@@ -1590,7 +1625,7 @@ impl App {
                 return;
             }
             CentralPanel::default()
-                .frame(Frame::new().fill(BG).inner_margin(9))
+                .frame(Frame::new().fill(bg()).inner_margin(9))
                 .show(ctx, |ui| {
                     ui.spacing_mut().item_spacing = vec2(6., 6.);
                     self.feedback_ui(ui);
@@ -1612,6 +1647,8 @@ impl App {
             } else if self.delete.is_some() || self.files.rename.is_some() {
                 self.cancel_file_edit();
                 self.notice.clear()
+            } else if self.page == "library" && !self.files.picked.is_empty() {
+                self.files.picked.clear()
             } else if self.page != "tools" || self.searching {
                 self.go("tools")
             } else if self.tray.is_some() {
@@ -1638,18 +1675,23 @@ impl App {
         if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::M)) {
             self.toggle()
         }
+        self.tab_keys(ctx);
         let screen = ctx.input(|i| i.screen_rect().size());
         // Sizes slide with the window instead of jumping at fixed widths.
         let pad = if small { 14. } else { roomy(screen.x, 15., 28.) };
         SidePanel::left("nav")
             .exact_width(flow::sidebar(screen, small))
             .resizable(false)
-            .frame(Frame::new().fill(Color32::from_rgb(16, 16, 19)))
+            .frame(Frame::new().fill(if glass() {
+                Color32::from_rgba_unmultiplied(16, 16, 19, 100)
+            } else {
+                Color32::from_rgb(16, 16, 19)
+            }))
             .show(ctx, |ui| self.nav(ui));
         CentralPanel::default()
             .frame(
                 Frame::new()
-                    .fill(BG)
+                    .fill(bg())
                     .inner_margin(Margin::symmetric(pad as i8, 0)),
             )
             .show(ctx, |ui| {
@@ -1668,107 +1710,132 @@ impl App {
                     ))
                     .1;
                 self.header(ui, r);
+                self.tab_strip(ui);
                 ui.spacing_mut().item_spacing = if small { vec2(6., 7.) } else { vec2(10., 10.) };
-                self.feedback_ui(ui);
-                if self.phone.sharing()
-                    && (self.page != "tool" || self.items[self.selected]["type"] != "phone")
-                    && self.phone.banner(ui, self.p.en)
-                    && let Some(i) = self.items.iter().position(|t| t["type"] == "phone")
-                {
-                    self.open_tool(i);
-                }
-                let home = self.page == "tools" || self.page == "favorites";
-                let limit = if home {
-                    1296.
-                } else if self.page == "library" {
-                    ui.available_width()
-                } else {
-                    972.
+                // Everything below makes room for a notice by sliding.
+                let layer = ui.layer_id();
+                let shapes = |ctx: &Context| {
+                    ctx.graphics(|g| g.get(layer).map(|list| list.next_idx()))
                 };
+                let slide = self.feedback_ui(ui);
+                // A page that starts higher needs content further down.
                 let mut region = ui.available_rect_before_wrap();
-                if region.width() > limit {
-                    let inset = (region.width() - limit) / 2.;
-                    region = region.shrink2(vec2(inset, 0.));
+                region.max.y += (-slide).max(0.);
+                let mut page = ui.new_child(UiBuilder::new().max_rect(region));
+                let clip = ui.clip_rect();
+                page.set_clip_rect(clip.with_max_y(clip.bottom() + (-slide).max(0.)));
+                let first = shapes(ctx);
+                self.page_ui(&mut page, small);
+                if slide != 0.
+                    && let (Some(first), Some(last)) = (first, shapes(ctx))
+                {
+                    let by = eframe::emath::TSTransform::from_translation(vec2(0., slide));
+                    ctx.graphics_mut(|g| g.entry(layer).transform_range(first, last, by));
                 }
-                let mut body = ui.new_child(UiBuilder::new().max_rect(region));
-                let ui = &mut body;
-                if home {
-                    ui.spacing_mut().item_spacing.y = if small { 1. } else { 10. };
-                    self.home(ui);
-                    return;
-                }
-
-                if matches!(self.page.as_str(), "capture" | "clipping" | "settings") {
-                    self.record_tabs(ui);
-                    if self.page != "settings" || self.record.keys_page {
-                        self.apply_bar(ui);
-                    }
-                }
-                let key = (
-                    (
-                        self.page.clone(),
-                        self.record.keys_page,
-                        (self.record.status_page, self.record.look_page),
-                        self.files.filter.clone(),
-                        self.files.query.clone(),
-                    ),
-                    self.selected,
-                    self.record.tab,
-                    self.click_session.active(),
-                    self.click_session.tab,
-                    self.display.tab,
-                    self.mixer.tab(),
-                    (self.phone.sharing(), self.connect.active()),
-                    self.sorter.screen(),
-                    (self.share.active(), self.storage.screen()),
-                );
-                scroll(ui, key, false, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    let card = !small && ui.available_width() > 360. && self.page != "library";
-                    let frame = if card {
-                        Frame::new()
-                            .fill(PANEL)
-                            .stroke(Stroke::new(1.0_f32, LINE))
-                            .corner_radius(12)
-                            .inner_margin(Margin::symmetric(
-                                24,
-                                match self.page.as_str() {
-                                    "capture" | "clipping" => 12,
-                                    "settings" => 18,
-                                    _ => 24,
-                                },
-                            ))
-                    } else {
-                        Frame::NONE
-                    };
-                    frame.show(ui, |ui| {
-                        let allowed = ui.available_width();
-                        ui.set_min_width(allowed);
-                        match self.page.as_str() {
-                            "settings" if self.record.keys_page => self.record_ui(ui),
-                            "settings" if self.record.status_page => self.status_ui(ui),
-                            "settings" if self.record.look_page => self.look_ui(ui),
-                            "settings" => self.settings(ui),
-                            "report" => self.report(ui),
-                            "capture" | "clipping" => self.record_ui(ui),
-                            "library" => self.library_ui(ui),
-                            _ => self.tool_ui(ui),
-                        }
-                        #[cfg(test)]
-                        assert!(
-                            ui.min_rect().width() <= allowed + 1.,
-                            "overflow {} {} {} {} / {}",
-                            self.page,
-                            self.selected,
-                            self.p.en,
-                            ui.min_rect().width(),
-                            allowed
-                        );
-                    });
-                    if ui.available_height() < 1. {
-                        ui.add_space(12.);
-                    }
-                });
             });
+    }
+    fn page_ui(&mut self, ui: &mut Ui, small: bool) {
+        if self.phone.sharing()
+            && (self.page != "tool" || self.items[self.selected]["type"] != "phone")
+            && self.phone.banner(ui, self.p.en)
+            && let Some(i) = self.items.iter().position(|t| t["type"] == "phone")
+        {
+            self.open_tool(i);
+        }
+        let home = self.page == "tools" || self.page == "favorites";
+        let limit = if home {
+            1296.
+        } else if self.page == "library" {
+            ui.available_width()
+        } else {
+            972.
+        };
+        let mut region = ui.available_rect_before_wrap();
+        if region.width() > limit {
+            let inset = (region.width() - limit) / 2.;
+            region = region.shrink2(vec2(inset, 0.));
+        }
+        let mut body = ui.new_child(UiBuilder::new().max_rect(region));
+        let ui = &mut body;
+        if home {
+            ui.spacing_mut().item_spacing.y = if small { 1. } else { 10. };
+            self.home(ui);
+            return;
+        }
+
+        if matches!(self.page.as_str(), "capture" | "clipping" | "settings") {
+            self.record_tabs(ui);
+            if self.page != "settings" || self.record.keys_page {
+                self.apply_bar(ui);
+            }
+        }
+        let key = (
+            (
+                self.page.clone(),
+                self.record.keys_page,
+                (self.record.status_page, self.record.look_page),
+                self.files.filter.clone(),
+                self.files.query.clone(),
+            ),
+            self.selected,
+            self.record.tab,
+            self.click_session.active(),
+            self.click_session.tab,
+            self.display.tab,
+            self.mixer.tab(),
+            (self.phone.sharing(), self.connect.active()),
+            self.sorter.screen(),
+            (self.share.active(), self.storage.screen()),
+        );
+        let page = (&key.0.0, key.0.1, key.0.2, &key.0.3, small);
+        let page = (page, key.1, key.2, key.3, key.4, key.5, key.6, key.7);
+        let page = (page, &key.8, &key.9);
+        scroll(ui, page, &key, false, |ui| {
+            ui.set_min_width(ui.available_width());
+            let card = !small && ui.available_width() > 360. && self.page != "library";
+            let frame = if card {
+                Frame::new()
+                    .fill(PANEL)
+                    .stroke(Stroke::new(1.0_f32, LINE))
+                    .corner_radius(12)
+                    .inner_margin(Margin::symmetric(
+                        24,
+                        match self.page.as_str() {
+                            "capture" | "clipping" => 12,
+                            "settings" => 18,
+                            _ => 24,
+                        },
+                    ))
+            } else {
+                Frame::NONE
+            };
+            frame.show(ui, |ui| {
+                let allowed = ui.available_width();
+                ui.set_min_width(allowed);
+                match self.page.as_str() {
+                    "settings" if self.record.keys_page => self.record_ui(ui),
+                    "settings" if self.record.status_page => self.status_ui(ui),
+                    "settings" if self.record.look_page => self.look_ui(ui),
+                    "settings" => self.settings(ui),
+                    "report" => self.report(ui),
+                    "capture" | "clipping" => self.record_ui(ui),
+                    "library" => self.library_ui(ui),
+                    _ => self.tool_ui(ui),
+                }
+                #[cfg(test)]
+                assert!(
+                    ui.min_rect().width() <= allowed + 1.,
+                    "overflow {} {} {} {} / {}",
+                    self.page,
+                    self.selected,
+                    self.p.en,
+                    ui.min_rect().width(),
+                    allowed
+                );
+            });
+            if ui.available_height() < 1. {
+                ui.add_space(12.);
+            }
+        });
     }
 }

@@ -6,6 +6,7 @@
 use super::*;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
     UI::{
         HiDpi::GetDpiForWindow,
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
@@ -61,6 +62,29 @@ fn edge(size: (i32, i32), x: i32, y: i32, grip: i32) -> Option<u32> {
         _ => return None,
     })
 }
+struct Hooked {
+    ctx: Context,
+    /// The window has no caption style, see `draws_below_caption`.
+    bare: bool,
+}
+/// winit gives a window without decorations the caption style and hides the title
+/// bar by covering it. Older Intel OpenGL drivers still leave room for it, so the
+/// picture ends up lower than the places that react to the mouse. Without the
+/// style there is no offset, but Windows also skips its minimize animation.
+pub fn draws_below_caption(vendor: &str) -> bool {
+    vendor.contains("Intel")
+}
+/// Position and size of a maximized window. Without a caption Windows would cover
+/// the taskbar. One free line keeps a hidden taskbar reachable.
+fn maximized(work: RECT, monitor: RECT) -> (POINT, POINT) {
+    let at = POINT {
+        x: work.left - monitor.left,
+        y: work.top - monitor.top,
+    };
+    let (w, h) = (work.right - work.left, work.bottom - work.top);
+    let full = w == monitor.right - monitor.left && h == monitor.bottom - monitor.top;
+    (at, POINT { x: w, y: h - i32::from(full) })
+}
 unsafe extern "system" fn hook(
     h: HWND,
     msg: u32,
@@ -70,7 +94,24 @@ unsafe extern "system" fn hook(
     data: usize,
 ) -> LRESULT {
     unsafe {
+        let hooked = data as *mut Hooked;
         match msg {
+            // winit sets the style again with every change of the window.
+            WM_STYLECHANGING if (*hooked).bare && w as i32 == GWL_STYLE => {
+                (*(l as *mut STYLESTRUCT)).styleNew &= !WS_CAPTION;
+            }
+            WM_GETMINMAXINFO if (*hooked).bare => {
+                let result = DefSubclassProc(h, msg, w, l);
+                let mut info = MONITORINFO {
+                    cbSize: size_of::<MONITORINFO>() as u32,
+                    ..std::mem::zeroed()
+                };
+                if GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info) != 0 {
+                    let limits = &mut *(l as *mut MINMAXINFO);
+                    (limits.ptMaxPosition, limits.ptMaxSize) = maximized(info.rcWork, info.rcMonitor);
+                }
+                return result;
+            }
             WM_NCHITTEST if IsZoomed(h) == 0 => {
                 let mut r = RECT {
                     left: 0,
@@ -109,12 +150,12 @@ unsafe extern "system" fn hook(
             WM_EXITSIZEMOVE => {
                 ACTIVE.store(false, SeqCst);
                 // One more frame saves the final size and position.
-                (*(data as *const Context)).request_repaint();
+                (*hooked).ctx.request_repaint();
             }
             WM_NCDESTROY => {
                 ACTIVE.store(false, SeqCst);
                 RemoveWindowSubclass(h, Some(hook), id);
-                drop(Box::from_raw(data as *mut Context));
+                drop(Box::from_raw(hooked));
             }
             _ => {}
         }
@@ -122,28 +163,28 @@ unsafe extern "system" fn hook(
     }
 }
 /// Makes the edges of the window draggable. Call it on the window's own thread.
-pub fn attach(hwnd: isize, ctx: &Context) {
-    let data = Box::into_raw(Box::new(ctx.clone()));
+pub fn attach(hwnd: isize, ctx: &Context, bare: bool) {
+    let ctx = ctx.clone();
+    let data = Box::into_raw(Box::new(Hooked { ctx, bare }));
+    let h = hwnd as HWND;
     unsafe {
-        if SetWindowSubclass(hwnd as _, Some(hook), 1, data as usize) == 0 {
+        if SetWindowSubclass(h, Some(hook), 1, data as usize) == 0 {
             drop(Box::from_raw(data));
+            return;
+        }
+        if bare {
+            // The hook takes the caption out of the style that is set here.
+            SetWindowLongW(h, GWL_STYLE, GetWindowLongW(h, GWL_STYLE));
+            let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            SetWindowPos(h, std::ptr::null_mut(), 0, 0, 0, 0, keep | SWP_FRAMECHANGED);
         }
     }
 }
 impl App {
-    /// The corner to drag, and a short fade when the width changes the layout.
+    /// The corner to drag. The page itself fades in when the width changes the layout.
     pub(super) fn free_window(&self, ctx: &Context) {
         let p = ctx.layer_painter(LayerId::new(eframe::egui::Order::Foreground, Id::new("free")));
         let screen = ctx.input(|i| i.screen_rect());
-        let on = ctx.animate_bool_with_time(
-            Id::new("free-layout"),
-            self.p.compact,
-            ctx.style().animation_time * 1.4,
-        );
-        let cover = if self.p.compact { 1. - on } else { on };
-        if cover > 0. {
-            p.rect_filled(screen, 0, layout::BG.gamma_multiply(cover * 0.5));
-        }
         if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
             return;
         }
@@ -186,6 +227,21 @@ fn both_modes_keep_their_purpose() {
     // A free window keeps the sizes between them.
     assert_eq!(fit(false, true, [700., 420.]), vec2(700., 420.));
     assert_eq!(fit(true, true, [100., 100.]), vec2(476., 300.));
+}
+#[test]
+fn maximized_window_leaves_the_taskbar() {
+    let rect = |left, top, right, bottom| RECT { left, top, right, bottom };
+    let place = |work, monitor| {
+        let (at, size) = maximized(work, monitor);
+        (at.x, at.y, size.x, size.y)
+    };
+    let screen = rect(0, 0, 1366, 768);
+    assert_eq!(place(rect(0, 0, 1366, 728), screen), (0, 0, 1366, 728));
+    // A taskbar on the left of a monitor that is left of the main one.
+    let side = rect(-1920, 0, 0, 1080);
+    assert_eq!(place(rect(-1860, 0, 0, 1080), side), (60, 0, 1860, 1080));
+    assert_eq!(place(screen, screen), (0, 0, 1366, 767));
+    assert!(draws_below_caption("Intel") && !draws_below_caption("NVIDIA Corporation"));
 }
 #[test]
 fn every_edge_and_corner_can_be_grabbed() {

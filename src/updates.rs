@@ -16,11 +16,10 @@ pub struct Panel {
     pub updated: bool,
 }
 /// What changed in this version, shown once after the update.
-const NEWS: [(&str, &str); 4] = [
-    ("Velikost okna měníš tažením za roh. Když ho zúžíš, přepne se na krátký seznam.", "Drag a corner to resize the window. Make it narrow and it turns into a short list."),
-    ("Záznam a klipy na HDR monitoru už nejsou vybledlé.", "Recordings and clips from an HDR monitor no longer turn white."),
-    ("Autoclicker má vlastní klávesu pro zastavení. Esc funguje vždy.", "Auto clicker lets you choose the stop key. Esc always works."),
-    ("Okno se nekreslí rychleji, než zvládne monitor. Opravený pád při opakovaném záznamu okna.", "The window no longer draws faster than your monitor. Fixed a crash when recording a window again."),
+const NEWS: [(&str, &str); 3] = [
+    ("GhostTools je zase vidět na screenshotech a při sdílení obrazovky, i když běží klipy.", "Screenshots and screen shares show GhostTools again, even while clips are running."),
+    ("V nahrávkách zůstává GhostTools dál schovaný. V uloženém klipu ale může být vidět.", "Recordings still leave GhostTools out. A saved clip can now show it."),
+    ("V Nastavení → Obecné najdeš lidi, kteří GhostTools tvoří.", "Settings → General lists the people who build GhostTools."),
 ];
 fn version(s: &str) -> Option<[u32; 3]> {
     let v = s.strip_prefix('v').unwrap_or(s);
