@@ -1745,8 +1745,8 @@ impl App {
         ui.label(RichText::new(t("Zásluhy", "Credits")).size(12.).strong());
         ui.label(
             RichText::new(t(
-                "Lidé, kteří tvoří GhostTools. Klikni na jméno a otevře se jeho GitHub.",
-                "People who build GhostTools. Click a name to open their GitHub.",
+                "GhostTools stojí na práci těchto lidí. Klikni na jméno a otevře se jeho GitHub.",
+                "GhostTools is built on the work of these people. Click a name to open their GitHub.",
             ))
             .size(11.)
             .color(MUTED),

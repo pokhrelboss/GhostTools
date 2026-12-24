@@ -19,7 +19,7 @@ pub struct Panel {
 const NEWS: [(&str, &str); 3] = [
     ("GhostTools je zase vidět na screenshotech a při sdílení obrazovky, i když běží klipy.", "Screenshots and screen shares show GhostTools again, even while clips are running."),
     ("V nahrávkách zůstává GhostTools dál schovaný. V uloženém klipu ale může být vidět.", "Recordings still leave GhostTools out. A saved clip can now show it."),
-    ("V Nastavení → Obecné najdeš lidi, kteří GhostTools tvoří.", "Settings → General lists the people who build GhostTools."),
+    ("V Nastavení → Obecné najdeš lidi, na jejichž práci GhostTools stojí.", "Settings → General lists the people whose work GhostTools is built on."),
 ];
 fn version(s: &str) -> Option<[u32; 3]> {
     let v = s.strip_prefix('v').unwrap_or(s);

@@ -165,7 +165,7 @@ Některé prohlížeče vyžadují pro kameru a mikrofon důvěryhodné HTTPS. M
 
 V režimu **Efekty** vyber fyzický mikrofon a sluchátka. Vyzkoušej předvolbu nebo nastav půltóny a barvu. AI potlačuje šum přes nnnoiseless, samotnou výšku a barvu mění zvukové efekty. Pro změnu nastavení zastav přenos.
 
-**AI · w-okada** připojí lokální server w-okada Voice Changer přes HTTP na 127.0.0.1. Spusť vlastní kompatibilní server s načteným hlasovým modelem, nastav mono 48 kHz na vstupu i výstupu a zadej port. Je vyžadováno rozhraní POST /test s changedVoiceBase64, které některá vydání nemají. GhostTools odesílá bloky 6 144 vzorků PCM16. Zpoždění a přirozenost závisí na modelu a výkonu PC. Server ani model se s GhostToolsem nedodávají.
+**AI · w-okada** připojí lokální server w-okada Voice Changer přes HTTP na 127.0.0.1. Spusť vlastní kompatibilní server s načteným hlasovým modelem, nastav mono 48 kHz na vstupu i výstupu a zadej port. Je vyžadováno rozhraní POST /test s changedVoiceBase64, které některá vydání nemají. GhostTools odesílá bloky 6 144 vzorků PCM16. Zpoždění a přirozenost závisí na modelu a výkonu PC. Server ani model se s GhostTools nedodávají.
 
 Pro použití v Discordu a hrách potřebuješ virtuální audio kabel. Například u VB-CABLE vyber v GhostTools jako výstup **CABLE Input**, v cílové aplikaci jako mikrofon **CABLE Output**. Systémový výstup ponech na sluchátkách. GhostTools neinstaluje žádné ovladače. Odchod z nástroje ukončí přenos.
 
