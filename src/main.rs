@@ -2,12 +2,14 @@
 mod capture;
 mod clicker;
 mod connect;
+mod cover;
 mod controls;
 mod cues;
 mod deck;
 mod display;
 mod firewall;
 mod flow;
+mod glass;
 mod layout;
 mod look;
 mod limiter;
@@ -27,6 +29,8 @@ mod sorter;
 mod sound;
 mod storage;
 mod suite;
+mod tabs;
+mod symbols;
 mod tools;
 mod updates;
 mod vision;
@@ -57,7 +61,7 @@ use tray_icon::{
     menu::{Menu, MenuEvent, MenuItem},
 };
 use windows_sys::Win32::{
-    Foundation::RECT, Graphics::Gdi::EnumDisplayMonitors, UI::WindowsAndMessaging::*,
+    Foundation::{POINT, RECT}, Graphics::Gdi::EnumDisplayMonitors, UI::WindowsAndMessaging::*,
 };
 fn monitors() -> Vec<RECT> {
     unsafe extern "system" fn add(
@@ -219,7 +223,15 @@ impl Keys {
 }
 fn tray_menu(en: bool) -> Result<Menu> {
     let labels = if en {
-        ["Open", "Save clip", "Screenshot", "Switch size", "Output", "Quit"]
+        [
+            "Open",
+            "Save clip",
+            "Screenshot",
+            "Switch size",
+            "Output",
+            "Anti screen share",
+            "Quit",
+        ]
     } else {
         [
             "Otevřít",
@@ -227,11 +239,12 @@ fn tray_menu(en: bool) -> Result<Menu> {
             "Snímek obrazovky",
             "Přepnout velikost",
             "Výsledky",
+            "Krytí obrazovky",
             "Ukončit",
         ]
     };
     let menu = Menu::new();
-    for (key, label) in ["show", "clip", "shot", "mode", "folder", "quit"]
+    for (key, label) in ["show", "clip", "shot", "mode", "folder", "cover", "quit"]
         .into_iter()
         .zip(labels)
     {
@@ -244,6 +257,14 @@ fn tray(a: &AppHandle, en: bool) -> Result<tray_icon::TrayIcon> {
     let menu = tray_menu(en)?;
     let app = a.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| match e.id.0.as_str() {
+        "cover" => {
+            if cover::active() {
+                cover::hide();
+            } else if let Err(e) = cover::show() {
+                let _ = app.emit("capture-warning", e);
+                app.visible(true);
+            }
+        }
         "clip" => {
             if let Err(e) = capture::dispatch(&app, "clip") {
                 let _ = app.emit("capture-warning", e);
@@ -423,6 +444,7 @@ struct App {
     deps: std::collections::BTreeMap<&'static str, Vec<&'static str>>,
     notice: String,
     tool: tools::Form,
+    tabs: tabs::Tabs,
     rescue: rescue::Files,
     limiter: limiter::Panel,
     netcheck: ghosttools::netcheck::Test,
@@ -455,7 +477,10 @@ struct App {
     sorter: sorter::Panel,
     share: share::Panel,
     shot: shot::Panel,
-    animate: Option<(Instant, Vec2, Vec2)>,
+    /// Switch between the two layouts after this frame.
+    flip: bool,
+    symbols: symbols::Panel,
+    cover: cover::Panel,
     /// Mode and scale of the size limits that Windows currently enforces.
     limits: Option<(bool, bool, f32)>,
 }
@@ -466,7 +491,10 @@ impl App {
             _ => unreachable!(),
         };
         let (tx, rx) = mpsc::channel();
-        resize::attach(hwnd, &cc.egui_ctx);
+        use eframe::glow::{HasContext, VENDOR};
+        let vendor = cc.gl.as_ref().map(|gl| unsafe { gl.get_parameter_string(VENDOR) });
+        let bare = resize::draws_below_caption(&vendor.unwrap_or_default());
+        resize::attach(hwnd, &cc.egui_ctx, bare);
         // Unsupported DWM preferences are ignored on older Windows versions.
         unsafe {
             use windows_sys::Win32::Graphics::Dwm::*;
@@ -506,7 +534,7 @@ impl App {
         } else {
             layout::theme(&a.ctx)
         };
-        look::apply(&a.ctx, &p.look);
+        look::apply(&a.ctx, &p.look, hwnd);
         let tray = tray(&a, p.en).ok();
         let h = a.clone();
         GlobalHotKeyEvent::set_event_handler(Some(move |ev| capture::shortcut(&h, ev)));
@@ -526,6 +554,7 @@ impl App {
             searching: false,
             notice: String::new(),
             tool: Default::default(),
+            tabs: Default::default(),
             rescue: Default::default(),
             limiter: Default::default(),
             netcheck: Default::default(),
@@ -559,7 +588,9 @@ impl App {
             sorter: Default::default(),
             share: Default::default(),
             shot: Default::default(),
-            animate: None,
+            flip: false,
+            symbols: Default::default(),
+            cover: Default::default(),
             limits: None,
         };
         app.page = "tools".into();
@@ -654,20 +685,21 @@ impl App {
                 "trash-done" => {
                     self.files.pending = false;
                     self.files.dirty = true;
-                    if let Some(msg) = v.as_str() {
-                        self.notice = record::message(self.p.en, msg)
-                    } else {
-                        self.success(layout::tr(
-                            self.p.en,
-                            "Přesunuto do koše",
-                            "Moved to Recycle Bin",
-                        ))
-                    }
+                    let (total, failed, msg): (usize, usize, String) =
+                        serde_json::from_value(v).unwrap_or_default();
+                    self.trashed(total, failed, &msg)
                 }
                 "result" => {
+                    let paths: Vec<PathBuf> = serde_json::from_value(v[1].clone()).unwrap_or_default();
+                    let notice = record::message(self.p.en, v[2].as_str().unwrap_or(""));
+                    self.files.dirty = true;
+                    if v[0] != self.tabs.current() {
+                        self.tabs.finish(v[0].as_u64().unwrap_or(0), paths, notice);
+                        continue;
+                    }
                     self.busy = false;
-                    self.paths = serde_json::from_value(v[0].clone()).unwrap_or_default();
-                    self.notice = record::message(self.p.en, v[1].as_str().unwrap_or(""));
+                    self.paths = paths;
+                    self.notice = notice;
                     if self.notice.is_empty() && !self.paths.is_empty() {
                         self.success(layout::tr(self.p.en, "Hotovo", "Done"))
                     }
@@ -677,7 +709,6 @@ impl App {
                     {
                         self.notice = record::message(self.p.en, &e);
                     }
-                    self.files.dirty = true;
                 }
                 "sources" => self.record.sources = serde_json::from_value(v).ok(),
                 "bind-side" => self.side(v),
@@ -718,6 +749,9 @@ impl App {
     }
 }
 impl eframe::App for App {
+    fn clear_color(&self, _: &eframe::egui::Visuals) -> [f32; 4] {
+        if layout::glass() { [0.; 4] } else { layout::BG.to_normalized_gamma_f32() }
+    }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         eframe::SMOOTH.store(false, SeqCst);
         self.events();
@@ -732,7 +766,7 @@ impl eframe::App for App {
             self.suite.portal.activity(self.p.en)
         } else if self.phone.sharing() {
             self.phone.activity(self.p.en)
-        } else if self.busy || self.suite.working() {
+        } else if self.busy || self.tabs.busy() || self.suite.working() {
             layout::tr(self.p.en, "Zpracovávám…", "Processing…").into()
         } else {
             String::new()
@@ -782,7 +816,7 @@ impl eframe::App for App {
         }
         if self.icons.is_empty() {
             self.icons = layout::theme(ctx);
-            look::apply(ctx, &self.p.look);
+            look::apply(ctx, &self.p.look, self.a.hwnd);
             ctx.request_repaint();
             return;
         }
@@ -795,6 +829,7 @@ impl eframe::App for App {
         if !self.guide.open && !self.hello {
             let capture = self.a.hub.view();
             let busy = self.busy
+                || self.tabs.busy()
                 || capture.recording
                 || capture.saving > 0
                 || self.share.active()
@@ -825,7 +860,9 @@ impl eframe::App for App {
         self.mixer.stop_listening();
         self.a.quit.store(true, SeqCst);
         clicker::click_stop();
+        cover::hide();
         self.cancel.store(true, SeqCst);
+        self.tabs.cancel();
         capture::shutdown(&self.a.hub);
         let _ = Keys.unregister_all();
         self.persist()
@@ -943,10 +980,12 @@ fn main() -> eframe::Result {
     }
     p.folder = system::shell_path(&p.folder);
     let (min, max) = resize::limits(p.compact, p.free_size);
+    glass::READY.store(p.look.glass, SeqCst);
     let mut viewport = ViewportBuilder::default()
         .with_title(title)
         .with_visible(!autostart_launch() || hello_launch(&p))
         .with_icon(logo())
+        .with_transparent(p.look.glass)
         .with_decorations(false)
         .with_resizable(true)
         .with_maximize_button(!p.compact || p.free_size)

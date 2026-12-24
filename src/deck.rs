@@ -149,15 +149,14 @@ impl Editor {
                         }
                         _ => green(),
                     };
+                    let over = controls::hover(&res.ctx, res.id, res.hovered());
                     p.rect_filled(
                         r,
                         12,
                         if active {
                             layout::FIELD.lerp_to_gamma(accent, 0.12)
-                        } else if res.hovered() {
-                            layout::LINE
                         } else {
-                            layout::FIELD
+                            layout::FIELD.lerp_to_gamma(layout::LINE, over)
                         },
                     );
                     if active {

@@ -153,6 +153,40 @@ fn mix_into(dst: &mut [f32], samples: &mut VecDeque<f32>, gain: f32, boost: MicG
         *value += boost.sample(sample) * gain;
     }
 }
+/// Pause between attempts to open a device that is gone.
+const RETRY: Duration = Duration::from_secs(2);
+/// One input that may disappear at any time, for example an unplugged microphone.
+struct Source<T> {
+    input: Option<T>,
+    retry: Option<Instant>,
+}
+impl<T> Default for Source<T> {
+    fn default() -> Self {
+        Self { input: None, retry: None }
+    }
+}
+impl<T> Source<T> {
+    /// Opens the device when needed and reads from it. True when it has just been lost.
+    fn step(
+        &mut self,
+        now: Instant,
+        open: impl FnOnce() -> Res<T>,
+        poll: impl FnOnce(&mut T) -> Res<()>,
+    ) -> bool {
+        if self.input.is_none() {
+            if self.retry.is_some_and(|at| now < at) {
+                return false;
+            }
+            self.input = open().ok();
+        }
+        if self.input.as_mut().is_some_and(|i| poll(i).is_ok()) {
+            self.retry = None;
+            return false;
+        }
+        self.input = None;
+        self.retry.replace(now + RETRY).is_none()
+    }
+}
 // Drive both endpoints from the same clock, including when a silent loopback device sends no packets.
 pub fn stream(
     mut pipe: impl Write,
@@ -160,9 +194,11 @@ pub fn stream(
     alive: &std::sync::atomic::AtomicBool,
     levels: impl Fn() -> (bool, u16, bool, u16),
     mic_extra: impl Fn(&str) -> f32,
+    // Called once when a device stops working. True for the microphone.
+    lost: impl Fn(bool),
 ) -> Res<()> {
     let _com = Com::open()?;
-    let mut inputs: [Option<Input>; 2] = [None, None];
+    let mut inputs: [Source<Input>; 2] = Default::default();
     let start = Instant::now();
     let mut count = 0u64;
     let mut out = [0u8; 7680];
@@ -173,24 +209,28 @@ pub fn stream(
             (1, mic, voice, &cfg.mic_device, Direction::Capture),
         ] {
             if !on {
-                inputs[index] = None;
+                inputs[index] = Source::default();
                 continue;
             }
-            if inputs[index].is_none() {
-                inputs[index] = Some(Input::open(device, direction, gain)?);
-            }
-            if let Some(input) = &mut inputs[index] {
-                input.gain = gain as f32 / 100.;
-                if direction == Direction::Capture {
-                    input.boost = MicGain::new(mic_extra(&input.id));
-                }
-                input.poll()?;
+            // Without the device its part stays silent. The clock below keeps going.
+            if inputs[index].step(
+                Instant::now(),
+                || Input::open(device, direction, gain),
+                |input| {
+                    input.gain = gain as f32 / 100.;
+                    if direction == Direction::Capture {
+                        input.boost = MicGain::new(mic_extra(&input.id));
+                    }
+                    input.poll()
+                },
+            ) {
+                lost(direction == Direction::Capture);
             }
         }
         let ticks = start.elapsed().as_millis() as u64 / 20;
         while count < ticks {
             let mut mixed = [0f32; 1920];
-            for i in inputs.iter_mut().flatten() {
+            for i in inputs.iter_mut().filter_map(|s| s.input.as_mut()) {
                 mix_into(&mut mixed, &mut i.samples, i.gain, i.boost);
             }
             for (dst, s) in out.chunks_exact_mut(4).zip(mixed) {
@@ -239,6 +279,52 @@ mod tests {
             super::MicGain::new(0.),
         );
         assert_eq!(frame, [0.5, 0., 0.1, 0.1]);
+    }
+    #[test]
+    fn a_lost_device_is_reported_once_and_opened_again() {
+        use super::{RETRY, Source};
+        use std::time::Instant;
+        let mut s = Source::default();
+        let now = Instant::now();
+        assert!(!s.step(now, || Ok(1), |_| Ok(())));
+        // Unplugged while recording.
+        assert!(s.step(now, || Ok(1), |_| Err("gone".into())));
+        assert!(s.input.is_none());
+        // No new attempt before the pause ends, and no second report.
+        assert!(!s.step(now, || panic!("too early"), |_| Ok(())));
+        let now = now + RETRY;
+        assert!(!s.step(now, || Err("still gone".into()), |_| Ok(())));
+        let now = now + RETRY;
+        assert!(!s.step(now, || Ok(2), |_| Ok(())));
+        assert_eq!(s.input, Some(2));
+        assert!(s.step(now, || Ok(2), |_| Err("gone again".into())));
+    }
+    /// Stops the stream after 200 ms of sound.
+    struct Pipe<'a>(Vec<u8>, &'a std::sync::atomic::AtomicBool);
+    impl std::io::Write for Pipe<'_> {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.extend(b);
+            let more = self.0.len() < 7680 * 10;
+            self.1.store(more, std::sync::atomic::Ordering::Relaxed);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    #[test]
+    fn a_missing_microphone_leaves_silence() {
+        let cfg = super::Options {
+            mic_device: "not a device".into(),
+            ..Default::default()
+        };
+        let alive = std::sync::atomic::AtomicBool::new(true);
+        let mut pipe = Pipe(vec![], &alive);
+        let lost = std::cell::RefCell::new(vec![]);
+        let levels = || (false, 100, true, 100);
+        super::stream(&mut pipe, &cfg, &alive, levels, |_| 0., |mic| lost.borrow_mut().push(mic)).unwrap();
+        assert!(pipe.0.len() >= 7680 * 10 && pipe.0.iter().all(|b| *b == 0));
+        assert_eq!(*lost.borrow(), [true]);
     }
     #[test]
     #[ignore = "requires a Windows playback endpoint"]

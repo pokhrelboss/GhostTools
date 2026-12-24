@@ -65,11 +65,14 @@ impl Drop for Encoder {
         unsafe { vx_close(self.ptr) }
     }
 }
+#[cfg(test)]
+const WITHOUT_DUPLICATION: u32 = -1i32 as u32;
 impl Encoder {
     /// `test` > 0 encodes generated frames of that width instead of a display.
     fn open(cfg: &Options, test: u32) -> Result<Self> {
         Self::open_as(cfg, test, false)
     }
+    /// `WITHOUT_DUPLICATION` captures the monitor as if Windows refused duplication.
     /// `hdr` forces the HDR path, so tests can run it on an SDR monitor.
     fn open_as(cfg: &Options, test: u32, hdr: bool) -> Result<Self> {
         let p = Params {
@@ -776,6 +779,10 @@ pub(super) fn run(
                         .copied()
                         .unwrap_or_default()
                 },
+                |mic| {
+                    let code = if mic { "micLost" } else { "soundLost" };
+                    super::report_save(&h, &Err(code.into()));
+                },
             )
             .is_err()
             {
@@ -1360,6 +1367,56 @@ mod tests {
             println!("{packets} packets, {:?} per frame", busy / 60);
             assert!(packets >= if repeat { 55 } else { 2 }, "{packets}");
         }
+    }
+    /// AMD's encoder sometimes froze when it was closed with a frame still inside.
+    #[test]
+    #[ignore = "Captures the real desktop for 20 seconds"]
+    fn capture_closes_with_frames_in_flight() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let start = Instant::now();
+            for n in 0u64.. {
+                let mut e = Encoder::open(&Options::default(), 0).unwrap();
+                for i in 0..4 {
+                    e.frame(i == 0, true, i * 16).unwrap();
+                }
+                drop(e);
+                tx.send(start.elapsed() > Duration::from_secs(20)).unwrap();
+                thread::sleep(Duration::from_millis((n % 7) * 40));
+            }
+        });
+        while !rx.recv_timeout(Duration::from_secs(10)).expect("capture froze") {}
+    }
+    /// Every monitor in the list of the app must open on its own GPU and with its own
+    /// size, also when Windows refuses to duplicate it.
+    #[test]
+    #[ignore = "Captures the real desktop"]
+    fn every_monitor_opens_both_ways() {
+        let monitors = crate::monitors();
+        assert!(!monitors.is_empty());
+        for (i, r) in monitors.iter().enumerate() {
+            for test in [0, WITHOUT_DUPLICATION] {
+                let cfg = Options { monitor: i as u32, ..Default::default() };
+                let mut e = Encoder::open(&cfg, test).unwrap();
+                // A test process is not DPI aware, so the list may hold scaled sizes.
+                let scale = e.w as f32 / (r.right - r.left) as f32;
+                assert!(scale >= 1. && (e.h as f32 - (r.bottom - r.top) as f32 * scale).abs() < 2.);
+                let mut packets = 0;
+                for n in 0..30u64 {
+                    e.frame(n == 0, true, n * 16).unwrap();
+                    while let Some(f) = e.packet() {
+                        assert!(!f.data.is_empty());
+                        packets += 1;
+                    }
+                    thread::sleep(Duration::from_millis(16));
+                }
+                println!("monitor {i} {}x{}: {packets} packets", e.w, e.h);
+                assert!(packets > 10, "{packets}");
+            }
+        }
+        let missing = Options { monitor: 99, ..Default::default() };
+        // The code that lets a running capture wait for the display.
+        assert_eq!(Encoder::open(&missing, 0).err().unwrap(), "Encoder 0x887a0002");
     }
     /// First picture of a capture as RGB.
     fn picture(cfg: &Options, test: u32, hdr: bool) -> Vec<u8> {

@@ -274,7 +274,7 @@ fn fingerprint(p: &Path, dir: &Path, cancel: &AtomicBool) -> Result<Option<Print
         .to_lowercase();
     let (gray, duration) = match ext.as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "bmp" => {
-            let im = crate::pictures::read(p)?;
+            let im = crate::pictures::read(p, |size, _, _| 2. * size)?;
             (
                 im.resize_exact(9, 8, image::imageops::FilterType::Triangle)
                     .into_luma8()

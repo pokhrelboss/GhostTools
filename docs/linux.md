@@ -5,7 +5,7 @@ engine, library and duplicate finder with the Windows application. It has its
 own native egui front-end in `src/linux_app.rs` and is a separate binary,
 `ghosttools-linux`, so the Windows sources stay as they are.
 
-All 100 tools have a Linux implementation. Some depend on what the desktop
+All tools except Anti screen share have a Linux implementation. Some depend on what the desktop
 allows; see [Limits](#limits).
 
 ## Build

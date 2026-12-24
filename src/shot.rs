@@ -561,10 +561,11 @@ fn take(app: &AppHandle, mode: Mode, s: &Settings) -> Result<Option<V>> {
             } else {
                 img.clone()
             });
+            let mut copied = true;
             if s.copy || !s.save {
                 let (width, height) = (img.width() as usize, img.height() as usize);
                 let bytes = image::DynamicImage::ImageRgb8(img).into_rgba8().into_raw();
-                arboard::Clipboard::new()
+                copied = arboard::Clipboard::new()
                     .and_then(|mut b| {
                         b.set_image(arboard::ImageData {
                             width,
@@ -572,9 +573,12 @@ fn take(app: &AppHandle, mode: Mode, s: &Settings) -> Result<Option<V>> {
                             bytes: bytes.into(),
                         })
                     })
-                    .map_err(|_| "clipboard")?;
+                    .is_ok();
             }
-            Ok(Some(json!({ "path": path })))
+            if path.is_none() && !copied {
+                return Err("clipboard".into());
+            }
+            Ok(Some(json!({ "path": path, "copied": copied })))
         }
     }
 }
@@ -634,6 +638,14 @@ impl App {
         } else {
             tr(en, "Snímek zkopírován", "Screenshot copied")
         });
+        if v["copied"] == false {
+            self.notice = tr(
+                en,
+                "Snímek je uložený, ale do schránky se nezkopíroval. Schránka je obsazená.",
+                "Screenshot saved, but not copied. The clipboard is busy.",
+            )
+            .into();
+        }
     }
     pub fn shot_ui(&mut self, ui: &mut Ui) {
         let en = self.p.en;
@@ -695,6 +707,15 @@ impl App {
     }
 }
 
+#[test]
+fn a_saved_screenshot_survives_a_busy_clipboard() {
+    let mut a = crate::headless::mock();
+    a.shot_event(json!({"path": "GhostTools Screenshot.png", "copied": false}));
+    assert_eq!(a.shot.path.as_deref(), Some(Path::new("GhostTools Screenshot.png")));
+    assert!(a.files.dirty && a.notice.contains("schránk"), "{}", a.notice);
+    a.shot_event(json!({"path": "GhostTools Screenshot.png", "copied": true}));
+    assert!(a.notice.is_empty());
+}
 #[cfg(test)]
 mod tests {
     use super::*;

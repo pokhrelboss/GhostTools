@@ -633,9 +633,8 @@ fn line(ui: &mut Ui, name: &str, size: &str) -> bool {
     let res = ui
         .interact(r, ui.next_auto_id().with("entry"), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
-    if res.hovered() {
-        ui.painter().rect_filled(r, 6, FIELD);
-    }
+    let over = controls::hover(ui.ctx(), res.id, res.hovered());
+    ui.painter().rect_filled(r, 6, FIELD.gamma_multiply(over));
     let g = controls::single_line(ui, name, controls::font(13., true), TEXT, r.width() - 95.);
     ui.painter()
         .galley(r.left_center() + vec2(5., -g.size().y / 2.), g, TEXT);
@@ -1102,8 +1101,9 @@ impl Panel {
             }
             let used = total.saturating_sub(free);
             let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 53.), Sense::click());
+            let over = controls::hover(ui.ctx(), res.id, res.hovered());
             let p = ui.painter();
-            p.rect_filled(r, 8, if res.hovered() { LINE } else { FIELD });
+            p.rect_filled(r, 8, FIELD.lerp_to_gamma(LINE, over));
             p.text(
                 r.min + vec2(10., 7.),
                 Align2::LEFT_TOP,

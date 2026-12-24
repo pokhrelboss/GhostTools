@@ -24,7 +24,19 @@ pub fn begin_frame(ctx: &Context, en: bool) {
             close(ctx);
         }
     }
+    backdrop(ctx);
 }
+/// A closed picker leaves at once, its dark backdrop fades out behind it.
+fn backdrop(ctx: &Context) {
+    // The modal layer is still the one of the previous frame here.
+    let open = ctx.memory(|m| m.any_popup_open());
+    let shade = controls::hover(ctx, Id::new("popup-shade"), open);
+    if !open && shade > 0. {
+        ctx.layer_painter(LayerId::new(Order::Middle, Id::new("popup-shade")))
+            .rect_filled(ctx.screen_rect(), 0, Color32::from_black_alpha(SHADE).gamma_multiply(shade));
+    }
+}
+const SHADE: u8 = 174;
 fn close(ctx: &Context) {
     ctx.memory_mut(|m| m.close_popup());
     ctx.request_repaint();
@@ -43,7 +55,7 @@ fn dialog(ctx: &Context, id: Id, small: bool, width: f32, content: impl FnOnce(&
                 .fade_in(ctx.style().animation_time > 0.)
                 .constrain_to(ctx.screen_rect()),
         )
-        .backdrop_color(Color32::from_black_alpha(174))
+        .backdrop_color(Color32::from_black_alpha(SHADE))
         .frame(frame)
         .show(ctx, |ui| {
             ui.set_width(width.min(ctx.screen_rect().width() - 2. * pad as f32 - 20.));
@@ -119,17 +131,16 @@ pub fn combo(
     }
     let open = ui.memory(|m| m.is_popup_open(modal));
     let focus = open || response.has_focus();
+    let over = controls::hover(ui.ctx(), owner, response.hovered());
     let border = if focus {
         green()
-    } else if response.hovered() {
-        MUTED
     } else {
-        Color32::from_rgb(56, 56, 65)
+        Color32::from_rgb(56, 56, 65).lerp_to_gamma(MUTED, over)
     };
     ui.painter().rect(
         area,
         8,
-        if response.hovered() { LINE } else { FIELD },
+        FIELD.lerp_to_gamma(LINE, over),
         Stroke::new(1_f32, border),
         StrokeKind::Inside,
     );

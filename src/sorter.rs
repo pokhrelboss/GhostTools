@@ -158,16 +158,7 @@ fn component(name: &str) -> bool {
     {
         return false;
     }
-    let base = name
-        .split('.')
-        .next()
-        .unwrap()
-        .trim_end()
-        .to_ascii_uppercase();
-    !matches!(
-        base.as_str(),
-        "CON" | "AUX" | "PRN" | "NUL" | "CONIN$" | "CONOUT$"
-    ) && !((base.starts_with("COM") || base.starts_with("LPT")) && base.chars().count() == 4)
+    !engine::reserved(name)
 }
 fn valid(folder: &str) -> bool {
     folder.split(['\\', '/']).count() <= 8 && folder.split(['\\', '/']).all(component)
@@ -1443,7 +1434,10 @@ mod tests {
         ] {
             assert!(!valid(f), "{f}")
         }
-        assert!(valid("Rodinné fotky/2026"));
+        for f in ["Rodinné fotky/2026", "Comp", "Come.mp3", "LPTX", "common"] {
+            assert!(valid(f), "{f}")
+        }
+        assert!(!valid("lpt9.txt"));
         let tmp = tempfile::tempdir().unwrap();
         let journal = tmp.path().join("log");
         let root = tmp.path().join("Desk");

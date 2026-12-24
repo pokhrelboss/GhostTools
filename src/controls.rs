@@ -8,59 +8,129 @@ pub fn place(ui: &mut Ui, r: Rect, w: impl Widget) -> Response {
     )
     .add(w)
 }
-fn ease(x: f64) -> f32 {
-    1. - (1. - x.clamp(0., 1.) as f32).powi(3)
+// One motion language for the whole window. `Style::animation_time` is the
+// length of a move and carries the chosen speed. Zero turns everything off.
+/// Colour feedback under the pointer: 100 ms at the normal speed.
+const HOVER: f32 = 2. / 3.;
+/// Something moves to a new place: 150 ms.
+const MOVE: f32 = 1.;
+/// Something new arrives: 200 ms.
+const ENTER: f32 = 4. / 3.;
+/// Quick start, soft landing, no overshoot.
+fn ease(x: f32) -> f32 {
+    1. - (1. - x.clamp(0., 1.)).powi(3)
 }
-// Both helpers follow the animation time of the style. Zero turns them off.
-// Repaints stop as soon as the movement ends.
-fn moving(ctx: &Context) {
-    eframe::SMOOTH.store(true, std::sync::atomic::Ordering::Relaxed);
-    ctx.request_repaint();
+/// Rounds a distance to whole pixels. Text snaps to pixels by itself, so boxes
+/// moved by a fraction would wobble around their labels.
+pub fn snap(ctx: &Context, distance: f32) -> f32 {
+    let scale = ctx.pixels_per_point();
+    (distance * scale).round() / scale
+}
+#[derive(Clone, Copy)]
+struct Motion {
+    from: f32,
+    to: f32,
+    /// Share of the way travelled, before easing.
+    x: f32,
+    key: u64,
+    time: f64,
+    pass: u64,
+}
+impl Motion {
+    fn value(&self) -> f32 {
+        // The formula alone can miss the target by a rounding error.
+        if self.x >= 1. {
+            return self.to;
+        }
+        self.from + (self.to - self.from) * ease(self.x)
+    }
+}
+/// Moves a stored value one frame further. `restart` runs when the element was
+/// not drawn in the previous frame, `change` in every frame.
+fn advance(
+    ctx: &Context,
+    id: Id,
+    length: f32,
+    restart: impl Fn() -> Motion,
+    change: impl FnOnce(&mut Motion),
+) -> f32 {
+    let length = ctx.style().animation_time * length;
+    let (now, pass) = (ctx.input(|i| i.time), ctx.cumulative_pass_nr());
+    let (value, moving) = ctx.data_mut(|d| {
+        let fresh = || Motion {
+            time: now,
+            pass,
+            ..restart()
+        };
+        let m = d.get_temp_mut_or_insert_with(id, fresh);
+        if m.pass + 1 < pass {
+            *m = fresh();
+        }
+        // A slow frame, such as the first one of a page, must not eat the motion.
+        let step = (now - m.time).clamp(0., 1. / 30.) as f32;
+        m.x = if length > 0. {
+            (m.x + step / length).min(1.)
+        } else {
+            1.
+        };
+        (m.time, m.pass) = (now, pass);
+        change(m);
+        if length <= 0. {
+            m.x = 1.;
+        }
+        (m.value(), m.x < 1.)
+    });
+    // Repaints stop as soon as the movement ends.
+    if moving {
+        eframe::SMOOTH.store(true, std::sync::atomic::Ordering::Relaxed);
+        ctx.request_repaint();
+    }
+    value
 }
 /// Eased 0 to 1 after `key` changed or the element came back on screen.
 pub fn enter(ctx: &Context, id: Id, key: u64) -> f32 {
-    let time = ctx.style().animation_time as f64 * 1.5;
-    if time <= 0. {
-        return 1.;
-    }
-    let (now, pass) = (ctx.input(|i| i.time), ctx.cumulative_pass_nr());
-    let start = ctx.data_mut(|d| {
-        let state = d.get_temp_mut_or_insert_with(id, || (key, now, pass));
-        if state.0 != key || state.2 + 1 < pass {
-            (state.0, state.1) = (key, now);
+    let start = || Motion {
+        from: 0.,
+        to: 1.,
+        x: 0.,
+        key,
+        time: 0.,
+        pass: 0,
+    };
+    advance(ctx, id, ENTER, start, |m| {
+        if m.key != key {
+            (m.key, m.x) = (key, 0.);
         }
-        state.2 = pass;
-        state.1
-    });
-    let x = (now - start) / time;
-    if x < 1. {
-        moving(ctx);
-    }
-    ease(x)
+    })
 }
-/// Eased movement to `target`. Starts at the target when first shown.
+fn travel(ctx: &Context, id: Id, length: f32, target: f32) -> f32 {
+    let start = || Motion {
+        from: target,
+        to: target,
+        x: 1.,
+        key: 0,
+        time: 0.,
+        pass: 0,
+    };
+    advance(ctx, id, length, start, |m| {
+        if m.to != target {
+            (m.from, m.to, m.x) = (m.value(), target, 0.);
+        }
+    })
+}
+/// Eased movement to `target`. Starts at the target when first shown and turns
+/// around from where it is.
 pub fn glide(ctx: &Context, id: Id, target: f32) -> f32 {
-    let time = ctx.style().animation_time as f64 * 1.4;
-    if time <= 0. {
-        return target;
-    }
-    let (now, pass) = (ctx.input(|i| i.time), ctx.cumulative_pass_nr());
-    let (value, x) = ctx.data_mut(|d| {
-        let state = d.get_temp_mut_or_insert_with(id, || (target, target, now - time, pass));
-        if state.3 + 1 < pass {
-            *state = (target, target, now - time, pass);
-        }
-        let value = |s: &(f32, f32, f64, u64)| s.0 + (s.1 - s.0) * ease((now - s.2) / time);
-        if state.1 != target {
-            *state = (value(state), target, now, pass);
-        }
-        state.3 = pass;
-        (value(state), (now - state.2) / time)
-    });
-    if x < 1. {
-        moving(ctx);
-    }
-    value
+    travel(ctx, id.with("glide"), MOVE, target)
+}
+/// Eased 0 to 1 while `on`, for colours only.
+pub fn hover(ctx: &Context, id: Id, on: bool) -> f32 {
+    travel(ctx, id.with("hover-blend"), HOVER, f32::from(u8::from(on)))
+}
+/// The round handle of a slider. A soft ring appears under the pointer.
+pub fn knob(p: &Painter, at: Pos2, radius: f32, over: f32) {
+    p.circle_filled(at, radius + 5., TEXT.gamma_multiply(0.16 * over));
+    p.circle_filled(at, radius, TEXT);
 }
 #[test]
 fn motion_starts_ends_and_can_be_off() {
@@ -79,23 +149,32 @@ fn motion_starts_ends_and_can_be_off() {
     };
     ctx.style_mut(|s| s.animation_time = 0.1);
     assert_eq!(run(0., 2., 7), (2., 0.));
-    assert_eq!(run(1., 2., 7), (2., 1.));
-    // A new target starts from the current place and arrives exactly.
-    assert_eq!(run(1.01, 5., 8), (2., 0.));
-    let (x, t) = run(1.05, 5., 8);
+    for i in 1..10 {
+        run(i as f64 * 0.02, 2., 7);
+    }
+    assert_eq!(run(0.2, 2., 7), (2., 1.));
+    // A new target starts from the current place, also after a long pause.
+    assert_eq!(run(9., 5., 8), (2., 0.));
+    let (x, t) = run(9.02, 5., 8);
     assert!(x > 2. && x < 5. && t > 0. && t < 1.);
-    assert_eq!(run(2., 5., 8), (5., 1.));
+    // Turning around never jumps.
+    assert_eq!(run(9.02, 2., 8).0, x);
+    let back = run(9.03, 2., 8).0;
+    assert!(back < x && back > 2.);
+    // One slow frame does not skip the way.
+    run(9.04, 5., 9);
+    assert!(run(12., 5., 9).1 < 0.7);
     ctx.style_mut(|s| s.animation_time = 0.);
-    assert_eq!(run(2.01, 9., 9), (9., 1.));
+    assert_eq!(run(12.01, 9., 9), (9., 1.));
 }
 // egui switches button colours in one step. Blend them from the last frame's state.
-fn soften(ui: &mut Ui) -> f32 {
+fn soften(ui: &mut Ui) {
     let id = ui.next_auto_id();
     let last = ui.ctx().read_response(id);
     let on = |f: fn(&Response) -> bool| ui.is_enabled() && last.as_ref().is_some_and(f);
     let (over, down) = (on(|r| r.hovered()), on(|r| r.is_pointer_button_down_on()));
-    let over = ui.ctx().animate_bool(id.with("over"), over);
-    let down = ui.ctx().animate_bool(id.with("down"), down);
+    let over = hover(ui.ctx(), id.with("over"), over);
+    let down = hover(ui.ctx(), id.with("down"), down);
     let w = &mut ui.visuals_mut().widgets;
     let mix = |a: Color32, b: Color32, c: Color32| a.lerp_to_gamma(b, over).lerp_to_gamma(c, down);
     let fill = mix(w.inactive.weak_bg_fill, w.hovered.weak_bg_fill, w.active.weak_bg_fill);
@@ -104,7 +183,6 @@ fn soften(ui: &mut Ui) -> f32 {
         state.weak_bg_fill = fill;
         state.bg_stroke.color = line;
     }
-    down
 }
 // Buttons share the same radius and hover colors in forms, settings and tools.
 pub fn choice(ui: &mut Ui, rect: Rect, label: &str, active: bool) -> Response {
@@ -141,10 +219,9 @@ pub fn button(ui: &mut Ui, rect: Rect, label: &str, active: bool, primary: bool)
     let text = RichText::new(label)
         .font(font(if compact(ui) { 12.5 } else { 14. }, true))
         .color(ink);
-    let down = soften(&mut child);
+    soften(&mut child);
     child.set_max_size(rect.size());
-    // Pressing sinks the button by a pixel.
-    let response = child.add(Button::new(text).truncate().min_size(rect.size() - Vec2::splat(2. * down)));
+    let response = child.add(Button::new(text).truncate().min_size(rect.size()));
     if ui
         .painter()
         .layout_no_wrap(
@@ -327,18 +404,15 @@ fn check_mark(
     }
     response
         .widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *value, label));
-    let hover = ui
-        .ctx()
-        .animate_bool(response.id.with("hover"), response.hovered());
+    let hover = hover(ui.ctx(), response.id.with("hover"), response.hovered());
     let side = if compact(ui) { 18. } else { 20. };
     let square = Rect::from_center_size(center, Vec2::splat(side));
     let p = ui.painter();
     let border = Color32::from_rgb(87, 87, 98).lerp_to_gamma(layout::green(), hover);
-    let fill = if *value {
-        layout::green().lerp_to_gamma(layout::bright(), hover)
-    } else {
-        FIELD.lerp_to_gamma(Color32::from_rgb(36, 41, 43), hover)
-    };
+    let on = self::hover(ui.ctx(), response.id.with("on"), *value);
+    let fill = FIELD
+        .lerp_to_gamma(Color32::from_rgb(36, 41, 43), hover)
+        .lerp_to_gamma(layout::green().lerp_to_gamma(layout::bright(), hover), on);
     let fill = if response.is_pointer_button_down_on() {
         fill.lerp_to_gamma(BG, 0.17)
     } else {
@@ -348,23 +422,20 @@ fn check_mark(
         square,
         5,
         fill,
-        if *value {
-            Stroke::NONE
-        } else {
-            Stroke::new(1.2_f32, border)
-        },
+        Stroke::new(1.2_f32, border.lerp_to_gamma(fill, on)),
         StrokeKind::Inside,
     );
-    if *value {
+    if on > 0. {
+        let ink = BG.gamma_multiply(on);
         let points = [
             center + vec2(-0.25, 0.) * side,
             center + vec2(-0.065, 0.18) * side,
             center + vec2(0.26, -0.19) * side,
         ];
-        let stroke = Stroke::new(side * 0.12, BG);
+        let stroke = Stroke::new(side * 0.12, ink);
         p.add(Shape::line(points.to_vec(), stroke));
         for point in points {
-            p.circle_filled(point, stroke.width * 0.5, BG);
+            p.circle_filled(point, stroke.width * 0.5, ink);
         }
     }
     if response.has_focus() && !response.hovered() {
@@ -393,21 +464,13 @@ pub fn setting(ui: &mut Ui, value: &mut bool, label: &str, hint: &str, bold: boo
     res.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *value, label));
     let t = glide(ui.ctx(), res.id.with("enabled"), f32::from(u8::from(*value)));
     let track = Rect::from_center_size(area.center(), vec2(34., 20.));
-    let over = ui.ctx().animate_bool(res.id.with("over"), res.hovered());
+    let over = hover(ui.ctx(), res.id.with("over"), res.hovered());
     let off = Color32::from_rgb(65, 65, 73).lerp_to_gamma(Color32::from_rgb(89, 89, 99), over);
     let on = layout::green().lerp_to_gamma(layout::bright(), over);
     ui.painter()
         .rect_filled(track, 10, off.lerp_to_gamma(on, t));
-    // The knob stretches while it travels.
-    let stretch = 3. * (1. - (2. * t - 1.).powi(2));
-    ui.painter().rect_filled(
-        Rect::from_center_size(
-            track.left_center() + vec2(10. + 14. * t, 0.),
-            vec2(14. + 2. * stretch, 14. - stretch * 0.5),
-        ),
-        7,
-        BG,
-    );
+    ui.painter()
+        .circle_filled(track.left_center() + vec2(10. + 14. * t, 0.), 7., BG);
     if res.has_focus() && !res.hovered() {
         ui.painter().rect_stroke(
             track.expand(2.),
@@ -427,17 +490,18 @@ pub fn tabs(ui: &mut Ui, key: &str, selected: &mut usize, labels: &[&str]) -> bo
     let r = frame.shrink(pad);
     let w = (r.width() + 2.) / labels.len() as f32;
     let mut changed = false;
-    // One pill slides behind the labels. An unknown value has no pill.
+    // One pill slides over the labels, which turn dark exactly where it is.
+    // An unknown value has no pill.
     let rounding = if small { 6 } else { 8 };
     let at = (*selected < labels.len())
         .then(|| glide(ui.ctx(), ui.id().with((key, "pill")), *selected as f32));
-    if let Some(at) = at {
-        ui.painter().rect_filled(
-            Rect::from_min_size(r.min + vec2(at * w, 0.), vec2(w - 2., r.height())),
-            rounding,
-            TEXT,
-        );
-    }
+    let pill = at.map(|at| {
+        Rect::from_min_size(
+            r.min + vec2(snap(ui.ctx(), at * w), 0.),
+            vec2(w - 2., r.height()),
+        )
+    });
+    let mut covered = vec![];
     for (i, s) in labels.iter().enumerate() {
         let b = Rect::from_min_size(r.min + vec2(i as f32 * w, 0.), vec2(w - 2., r.height()));
         let resp = ui
@@ -448,7 +512,7 @@ pub fn tabs(ui: &mut Ui, key: &str, selected: &mut usize, labels: &[&str]) -> bo
             changed = true
         }
         let on = *selected == i;
-        let hover = ui.ctx().animate_bool(resp.id.with("hover"), resp.hovered());
+        let hover = hover(ui.ctx(), resp.id.with("hover"), resp.hovered());
         // How much of the pill is under this label.
         let cover = at.map_or(0., |at| (1. - (at - i as f32).abs()).max(0.));
         ui.painter().rect_filled(
@@ -468,13 +532,25 @@ pub fn tabs(ui: &mut Ui, key: &str, selected: &mut usize, labels: &[&str]) -> bo
             .size()
             .x;
         let f = font(size * ((b.width() - 3.) / width).min(1.), true);
-        ui.painter().text(
-            b.center(),
-            Align2::CENTER_CENTER,
-            *s,
-            f,
-            Color32::from_rgb(197, 197, 206).lerp_to_gamma(BG, cover),
-        );
+        if cover < 1. {
+            ui.painter().text(
+                b.center(),
+                Align2::CENTER_CENTER,
+                *s,
+                f.clone(),
+                Color32::from_rgb(197, 197, 206),
+            );
+        }
+        if cover > 0. {
+            covered.push((b.center(), *s, f));
+        }
+    }
+    if let Some(pill) = pill {
+        ui.painter().rect_filled(pill, rounding, TEXT);
+        let p = ui.painter().with_clip_rect(pill.intersect(ui.clip_rect()));
+        for (at, label, f) in covered {
+            p.text(at, Align2::CENTER_CENTER, label, f, BG);
+        }
     }
     changed
 }
@@ -529,11 +605,12 @@ pub fn scaled_number<N: emath::Numeric>(
     }
     let t = ((v.to_f64() - from) / (to - from)).clamp(0., 1.) as f32;
     let x = rail.left() + rail.width() * t;
-    let over = ui.ctx().animate_bool(
+    let over = hover(
+        ui.ctx(),
         response.id.with("focus"),
         response.hovered() || response.dragged(),
     );
-    let bg = Rect::from_center_size(bar.center(), vec2(bar.width(), 4. + over));
+    let bg = Rect::from_center_size(bar.center(), vec2(bar.width(), 4.));
     ui.painter()
         .rect_filled(bg, 4, Color32::from_rgb(55, 55, 62));
     ui.painter().rect_filled(
@@ -541,8 +618,7 @@ pub fn scaled_number<N: emath::Numeric>(
         4,
         layout::green(),
     );
-    ui.painter()
-        .circle_filled(pos2(x, bar.center().y), 5.5 + over * 1.5, TEXT);
+    knob(ui.painter(), pos2(x, bar.center().y), 6., over);
     let value = DragValue::new(v)
         .range(min..=max)
         .update_while_editing(false);

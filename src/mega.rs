@@ -5,13 +5,13 @@ pub const INPUT: &[&str] = &[
     "webp", "bmp", "tiff", "tif", "ico", "avif", "tga", "ppm", "pgm", "pbm", "jfif", "jpe", "apng",
     "srt", "vtt", "ass", "ssa",
 ];
-const VIDEO: &[&str] = &[
+pub(crate) const VIDEO: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "flv", "ogv", "gif",
 ];
-const AUDIO: &[&str] = &[
+pub(crate) const AUDIO: &[&str] = &[
     "mp3", "wav", "flac", "m4a", "aac", "opus", "ogg", "aiff", "wma", "ac3", "caf",
 ];
-const IMAGE: &[&str] = &[
+pub(crate) const IMAGE: &[&str] = &[
     "png", "jpg", "webp", "bmp", "tiff", "ico", "avif", "tga", "ppm", "pdf",
 ];
 const SUBS: &[&str] = &["srt", "vtt", "ass"];
@@ -132,7 +132,10 @@ pub fn convert(job: &Job, dir: &Path, stem: &str, cancel: &AtomicBool) -> Result
                 ]);
             }
             "jpg" | "pdf" => {
+                // JPEG has no transparency, it would turn black.
                 c.args([
+                    "-vf",
+                    "format=rgba,split[a][b];[a]lutrgb=r=255:g=255:b=255:a=255[white];[white][b]overlay=format=rgb",
                     "-c:v",
                     "mjpeg",
                     "-q:v",
@@ -279,6 +282,62 @@ fn pdf(jpg: &Path, dest: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use crate::engine::{hidden, process};
+    #[test]
+    fn the_library_shows_every_converted_file() {
+        use crate::engine::{library, open_picture};
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("in").join("photo.png");
+        fs::create_dir(src.parent().unwrap()).unwrap();
+        image::RgbImage::from_pixel(64, 48, image::Rgb([27, 102, 211]))
+            .save(&src)
+            .unwrap();
+        for (kind, list) in [("video", VIDEO), ("audio", AUDIO), ("image", IMAGE)] {
+            for ext in list.iter().filter(|e| **e != "pdf") {
+                let file = d.path().join(format!("photo - GhostTools.{ext}"));
+                if kind == "image" {
+                    let job = Job {
+                        kind: "mega".into(),
+                        source: src.to_string_lossy().into(),
+                        option: format!("{ext}:high"),
+                    };
+                    let made = convert(&job, d.path(), "photo", &AtomicBool::new(false));
+                    #[cfg(not(windows))]
+                    if made.as_ref().is_err_and(|e| e == OLD_FFMPEG) && !has_avif() {
+                        continue;
+                    }
+                    made.unwrap();
+                    let img = open_picture(&file).expect(ext).to_rgb8();
+                    let mid = img.get_pixel(img.width() / 2, img.height() / 2).0;
+                    assert!(mid[2] > 180 && mid[0] < 60, "{ext} {mid:?}");
+                } else {
+                    fs::write(&file, b"x").unwrap();
+                }
+                let shown = library(d.path()).pop().expect(ext);
+                assert_eq!(shown.kind, if *ext == "gif" { "image" } else { kind }, "{ext}");
+                fs::remove_file(file).unwrap();
+            }
+        }
+    }
+    #[test]
+    fn transparent_picture_gets_a_white_background() {
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("logo.png");
+        image::RgbaImage::from_fn(64, 64, |x, _| {
+            image::Rgba(if x < 32 { [255, 0, 0, 255] } else { [0; 4] })
+        })
+        .save(&src)
+        .unwrap();
+        let job = Job {
+            kind: "mega".into(),
+            source: src.to_string_lossy().into(),
+            option: "jpg:high".into(),
+        };
+        let file = convert(&job, d.path(), "logo", &AtomicBool::new(false)).unwrap();
+        let img = image::open(file).unwrap().to_rgb8();
+        assert!(img.get_pixel(56, 32).0.iter().all(|v| *v > 250));
+        let red = img.get_pixel(8, 32).0;
+        assert!(red[0] > 240 && red[1] < 15, "{red:?}");
+    }
     #[test]
     fn format_matrix() {
         let d = tempfile::tempdir().unwrap();

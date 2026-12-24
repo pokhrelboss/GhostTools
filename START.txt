@@ -1,4 +1,4 @@
-GhostTools 1.23.0  |  Windows 10 / 11 x64
+GhostTools 1.24.1  |  Windows 10 / 11 x64
 
 CZ
 Rozbal celou složku GhostTools do vlastního adresáře. Spusť GhostTools.exe.

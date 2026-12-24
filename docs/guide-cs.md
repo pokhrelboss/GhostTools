@@ -1,6 +1,6 @@
-# GhostTools 1.23.0
+# GhostTools 1.24.1
 
-GhostTools je sada 100 nástrojů pro Windows x64. Spusť **GhostTools.exe** vedle složky **tools**.
+GhostTools je sada 103 nástrojů pro Windows x64. Spusť **GhostTools.exe** vedle složky **tools**.
 
 ## Stažení
 
@@ -109,6 +109,8 @@ Přepnutí nástroje a minimalizace standardně sdílení také ukončí. Pro je
 
 ## Práce s nástroji
 
+Tlačítkem **+** vedle názvu nástroje nebo Ctrl+T otevřeš další nástroj v nové kartě. Stejně funguje Ctrl a kliknutí, prostřední tlačítko myši nebo pravé tlačítko na kartě nástroje v nabídce. Každá karta si drží svoje vstupy, výsledek i běžící úlohu. Přepínáš je kliknutím nebo Ctrl+Tab, pořadí změníš tažením a kartu zavřeš křížkem, prostředním tlačítkem nebo Ctrl+W. Zavření zruší její běžící úlohu. Najednou může být otevřeno 8 karet, každý nástroj jednou. Přenos do mobilu, mikrofon a další živé nástroje se při přepnutí karty zastaví stejně jako při odchodu z nástroje.
+
 Vlajka vedle hvězdičky otevře formulář pro vybraný nástroj. Na kartě **Hlášení** popiš chybu a kroky k jejímu zopakování. **Pokračovat na GitHub** předá popis, název a identifikátor nástroje, verzi GhostTools a označení Windows x64 do předvyplněného formuláře na GitHubu. Nepiš do něj osobní údaje. Přihlas se, zkontroluj text a potvrď vytvoření veřejného hlášení. Ponech v názvu předponu `[GhostTools]`, aby GitHub přiřadil hlášení správci. Stav najdeš v [GitHub Issues](https://github.com/pokhrelboss/GhostTools/issues).
 
 **Soukromá poznámka** slouží pouze pro tento počítač. Červená vlajka znamená uloženou poznámku nebo chybějící součást.
@@ -125,7 +127,11 @@ Při výběru snímku videa použij časovou osu nebo zadej čas v sekundách. P
 
 Na kartě **Body** zvol **Vybrat body**. Najeď na cíl a stiskni F7. U kurzoru uvidíš souřadnice, počet bodů a potvrzení. F6 nebo Esc dokončí výběr. Dalším výběrem můžeš body přidat až do celkového počtu 100. Šipky mění pořadí, křížek odebere konkrétní bod. Číslo v ms nastavuje prodlevu po daném bodu.
 
-Na kartě **Nastavení** vyber tlačítko myši, dvojklik, prodlevu, počet cyklů a odpočet. Novou prodlevu můžeš přenést na všechny body. Bez bodů autoklikr kliká u kurzoru. Nula cyklů znamená běh až do zastavení. Po stisknutí **Spustit** přesuň kurzor nebo okno GhostTools mimo cíle. F6 nebo Esc klikání zastaví. Místo F6 si v nastavení můžeš zvolit jinou klávesu.
+Na kartě **Nastavení** vyber tlačítko myši, dvojklik, prodlevu, počet cyklů a odpočet. Novou prodlevu můžeš přenést na všechny body. Bez bodů autoklikr kliká u kurzoru. Nula cyklů znamená běh až do zastavení. Po stisknutí **Spustit** přesuň kurzor nebo okno GhostTools mimo cíle. F6 nebo Esc klikání zastaví. Připomene to i proužek nahoře na obrazovce, kliknutí jím projdou. Místo F6 si v nastavení můžeš zvolit jinou klávesu.
+
+## Anti screen share
+
+Po zapnutí dostanou snímky, záznamy a sdílení obrazovky jen černou plochu. Ty vidíš obrazovku normálně a myš i klávesnice fungují dál. Platí to i pro klipy a záznamy v GhostTools. Vypneš ho klávesou F6, tlačítkem nebo z ikony u hodin. Kamera nebo telefon namířený na monitor obraz zachytí. Hra v režimu celé obrazovky může krytí překrýt.
 
 ## Barvy monitoru
 
@@ -187,7 +193,7 @@ Vyber monitor, případně odpočet pro přepnutí okna, a vyfoť obrazovku. V n
 
 V **Nástrojích** je **Nahrávání** pro souvislý záznam a **Klipování** pro uložení posledních sekund. Položka **Záznam** v boční nabídce se objeví pouze při souvislém nahrávání. Oba nástroje sdílejí zdroj a zvuk, kvalitu videa má každý vlastní: klipy běží pořád, proto mají výchozí lehčí nastavení (1080p, 60 FPS, 12 Mb/s). V **Nahrávání → Video** jde zvolit rozlišení až 4K: menší obrazovku GhostTools zvětší, takže YouTube video zpracuje lepším kodekem. Volba **Barvy jako na monitoru (4:4:4)** uloží barvu pro každý pixel (HEVC, vyžaduje NVIDIA GTX 16 nebo novější). Při spuštění záznamu s jinou kvalitou se kodér přepne, historie klipů začne znovu.
 
-Na kartě **Video** při snímání monitoru najdeš volbu **Vynechat GhostTools ze záznamů a klipů**. Ve výchozím stavu je zapnutá. Hlavní okno můžeš během snímání používat. Pokud ho chceš nechat otevřené, vypni v Nahrávání také **Při spuštění skrýt do lišty** a klikni na **Použít nastavení**. Vynechání se vztahuje i na další aplikace, které při snímání plochy respektují nastavení Windows. Po ukončení nahrávání i klipování se okno do záběru vrátí.
+Na kartě **Video** při snímání monitoru najdeš volbu **Vynechat GhostTools z nahrávky**. Ve výchozím stavu je zapnutá. Hlavní okno můžeš během snímání používat. Pokud ho chceš nechat otevřené, vypni v Nahrávání také **Při spuštění skrýt do lišty** a klikni na **Použít nastavení**. Okno se skryje jen v souboru, který právě nahráváš. Snímky obrazovky (Win+Shift+S) a sdílení obrazovky v jiných aplikacích okno uvidí i při běžícím bufferu. Klip z bufferu může GhostTools obsahovat. Po ukončení nahrávání se okno do záběru vrátí.
 
 Profil **Hraní** používá nejvýše 1080p při 60 FPS a 16 Mb/s. U nahrávání vypne pevné FPS. Pro nižší zátěž vyber **Úsporné** (720p při 30 FPS). Profily **Úsporné**, **Hraní** a **Vyvážené** používají 4:2:0 i po přechodu ze starší verze. Pro barevný text v 4:4:4 vyber **Detaily** a zapni **Barvy jako na monitoru**. Tento režim zvyšuje nároky na GPU. GhostTools běžně vynechává stejné snímky a zachovává jejich délku. Pokud střihový program vyžaduje opakování snímků, zapni **Pevné FPS pro střih**. V nabídce **Klipování → Paměť → Pokročilé nastavení** můžeš zapnout **Úsporné klipy** s limitem 15 FPS a 5 Mb/s.
 
@@ -207,9 +213,11 @@ Po spuštění se automaticky začne plnit historie posledních 30 sekund. Při 
 
 ## Knihovna a přehrávání
 
-Náhledy obrázků a videí se načítají postupně. První nabídka filtruje klipy, záznamy, ostatní videa, obrázky a zvuk. Druhá řadí podle času, názvu či velikosti. Lupa hledá v názvech. GhostTools pozná své klipy a záznamy podle začátku názvu souboru. Po vlastním přejmenování se mohou zobrazit mezi ostatními videi. Náhledy se ukládají do %APPDATA%\GhostTools\thumbs.
+Náhledy obrázků a videí se načítají postupně. První nabídka filtruje klipy, záznamy, ostatní videa, obrázky a zvuk. Druhá řadí podle času, názvu či velikosti. Lupa hledá v názvech. GhostTools pozná své klipy a záznamy podle názvu nebo složky, takže přejmenování je nepřesune mezi ostatní videa. Náhledy se ukládají do %APPDATA%\GhostTools\thumbs.
 
 **Otevřít složku** otevře nastavený výstup. Ikona složky v řádku označí příslušný soubor v Průzkumníku. Tužka změní název a zachová příponu. Šipka nahoru zkopíruje soubor do schránky Windows. Vlož ho přes Ctrl+V do aplikace podporující přílohy. GhostTools sám nic neodesílá. Koš vyžaduje potvrzení.
+
+Více souborů vybereš zaškrtnutím na náhledu nebo přes Ctrl + kliknutí. Shift + kliknutí vybere rozsah, Ctrl+A všechny zobrazené soubory a Esc výběr zruší. Lišta dole pak vybrané soubory najednou zkopíruje, exportuje do zvolené složky nebo přesune do koše. Export stávající soubory nepřepíše.
 
 Kliknutím na náhled nebo název otevřeš přehrávač. Mezerník přepíná přehrávání, šipky posouvají čas o 5 sekund, F11 přepíná celou obrazovku a Esc se vrací zpět. Nůžky otevřou nastavení výřezu. Nový výřez se uloží jako samostatný soubor.
 
@@ -237,7 +245,7 @@ Pokud Windows při zamknutí nebo přepnutí relace dočasně odmítne přístup
 
 ## Vývoj
 
-Po klonování repozitáře a instalaci [GhostTools 1.23.0](https://github.com/pokhrelboss/GhostTools/releases/tag/v1.23.0) spusť v kořeni projektu následující příkazy. Skript převezme jen potřebné nástroje z instalace a ověří každý soubor podle **tools.sha256**. Máš-li přenosný ZIP, můžeš místo přepínače **-Installed** použít **-Archive** s cestou k ZIPu.
+Po klonování repozitáře a instalaci [GhostTools 1.24.1](https://github.com/pokhrelboss/GhostTools/releases/tag/v1.24.1) spusť v kořeni projektu následující příkazy. Skript převezme jen potřebné nástroje z instalace a ověří každý soubor podle **tools.sha256**. Máš-li přenosný ZIP, můžeš místo přepínače **-Installed** použít **-Archive** s cestou k ZIPu.
 
 ```powershell
 .\restore-tools.ps1 -Installed

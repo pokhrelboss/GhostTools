@@ -13,15 +13,34 @@ const WORDS: [&str; 10] = [
     "Välkommen",
     "Bem-vindo",
 ];
-pub fn greeting(seconds: f64, en: bool, offset: usize) -> String {
-    let phase = seconds.max(0.) / 2.5;
-    let slot = (phase.floor() as usize + offset) % WORDS.len();
+/// Seconds that one word stays.
+const TURN: f64 = 2.5;
+/// The word and its opacity. Every language is shown once, then the first one
+/// stays, so the window comes to rest.
+pub fn greeting(seconds: f64, en: bool) -> (&'static str, f32) {
+    let turn = (seconds.max(0.) / TURN) as usize;
+    let last = turn >= WORDS.len();
+    let slot = if last { 0 } else { turn };
     let word = WORDS[if en && slot < 2 { 1 - slot } else { slot }];
-    let t = phase.fract();
-    let k = (t / 0.33).min((1. - t) / 0.17).clamp(0., 1.);
-    word.chars()
-        .take((k * word.chars().count() as f64).ceil() as usize)
-        .collect()
+    let t = seconds.max(0.) - turn as f64 * TURN;
+    // 0.2 s in and 0.15 s out. The way out starts slowly.
+    let fade_in = if turn > WORDS.len() { 1. } else { (t / 0.2).min(1.) };
+    let fade_out = if last { 0. } else { ((t - TURN + 0.15) / 0.15).clamp(0., 1.) };
+    let shown = (1. - (1. - fade_in).powi(3)) * (1. - fade_out.powi(3));
+    (word, shown as f32)
+}
+/// Draws again only while a word changes.
+fn greeting_repaint(ctx: &Context, age: f64) {
+    if ctx.style().animation_time <= 0. || age > (WORDS.len() as f64 + 1.) * TURN {
+        return;
+    }
+    let t = age.max(0.) % TURN;
+    if t < 0.2 || t > TURN - 0.15 {
+        eframe::SMOOTH.store(true, SeqCst);
+        ctx.request_repaint();
+    } else {
+        ctx.request_repaint_after(Duration::from_secs_f64(TURN - 0.15 - t));
+    }
 }
 #[derive(Default)]
 pub struct Guide {
@@ -77,7 +96,7 @@ impl App {
         }
         let step = self.guide.step;
         if step == 0 {
-            ctx.request_repaint_after(Duration::from_millis(32));
+            greeting_repaint(ctx, age);
         }
         CentralPanel::default().frame(Frame::new().fill(BG)).show(ctx,|ui|{
             let full=ui.max_rect();
@@ -99,6 +118,9 @@ impl App {
             let foot=Rect::from_center_size(pos2(center.x,footer_y),vec2(body_w,if small{34.}else{44.}));
             let area=Rect::from_min_max(pos2(foot.left(),bar),pos2(foot.right(),foot.top()-8.));
             let cy=area.center().y;
+            // Each step fades in. The header and the buttons stay still.
+            let mut p=p;
+            p.multiply_opacity(0.25+0.75*controls::enter(ctx,ui.id().with("step"),step as u64));
             let title=|label:&str,y:f32|{
                 p.text(pos2(center.x,y),Align2::CENTER_CENTER,label,controls::font(if small{22.}else{32.},true),TEXT);
             };
@@ -147,6 +169,7 @@ impl App {
                 title(t("Připrav si GhostTools","Make GhostTools yours"),top+14.);
                 description(t("Zkratky změníš v Nastavení → Zkratky. Křížkem GhostTools schováš do oznamovací oblasti.","Edit shortcuts in Settings → Keybinds. Closing the window keeps GhostTools in the system tray."),top+if small{34.}else{44.});
                 let mut options=ui.new_child(UiBuilder::new().max_rect(area.with_min_y(top+if small{75.}else{112.})));
+                options.multiply_opacity(p.opacity());
                 options.spacing_mut().item_spacing.y=4.;
                 self.startup_option(&mut options);
                 controls::checkbox(&mut options,&mut self.p.greeting,t("Uvítací okno po startu Windows","Welcome window when Windows starts"));
@@ -160,30 +183,33 @@ impl App {
             }
             for i in 0..4{
                 let c=foot.center()+vec2((i as f32-1.5)*22.,0.);
-                p.rect_filled(Rect::from_center_size(c,vec2(if i==step{17.}else{7.},7.)),4,if i==step{green()}else{Color32::from_gray(76)});
+                ui.painter().circle_filled(c,3.5,Color32::from_gray(76));
                 if ui.interact(Rect::from_center_size(c,vec2(21.,30.)),ui.id().with(("step",i)),Sense::click()).on_hover_cursor(CursorIcon::PointingHand).clicked(){self.guide.step=i;}
             }
+            let at=controls::glide(ctx,ui.id().with("dot"),step as f32);
+            let at=foot.center()+vec2(controls::snap(ctx,(at-1.5)*22.),0.);
+            ui.painter().rect_filled(Rect::from_center_size(at,vec2(17.,7.)),4,green());
         });
     }
 }
 fn greeting_art(p: &Painter, at: Pos2, age: f64, en: bool, small: bool) {
-    let word = greeting(age, en, 0);
-    let accent = green().lerp_to_gamma(
-        Color32::from_rgb(125, 194, 255),
-        ((age * 1.1).sin() as f32 + 1.) * 0.5,
-    );
+    let (word, shown) = if p.ctx().style().animation_time > 0. {
+        greeting(age, en)
+    } else {
+        (greeting(1., en).0, 1.)
+    };
     let size = if small { 43. } else { 70. };
     for n in (1..=15).rev() {
         let radius = if small { 4.0 } else { 7.0 } * n as f32;
-        p.circle_filled(at, radius, accent.gamma_multiply(0.005));
+        p.circle_filled(at, radius, green().gamma_multiply(0.005));
     }
-    let galley = p.layout_no_wrap(word, FontId::new(size, FontFamily::Name("display".into())), accent);
-    let origin = at - galley.size() * 0.5;
-    let cursor = at + vec2(galley.size().x / 2. + 4., 2.);
-    p.galley(origin, galley, accent);
-    if (age * 2.7).fract() < 0.72 {
-        p.rect_filled(Rect::from_center_size(cursor, vec2(2., size * 0.78)), 1, accent);
-    }
+    p.text(
+        at,
+        Align2::CENTER_CENTER,
+        word,
+        FontId::new(size, FontFamily::Name("display".into())),
+        green().gamma_multiply(shown),
+    );
 }
 impl App {
     fn end_hello(&mut self, hide: bool) {
@@ -199,7 +225,7 @@ impl App {
         let en = self.p.en;
         let t = |cs, eng| tr(en, cs, eng);
         let age = ctx.input(|i| i.time);
-        ctx.request_repaint_after(Duration::from_millis(32));
+        greeting_repaint(ctx, age);
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             return self.end_hello(true);
         }
@@ -222,9 +248,8 @@ impl App {
             let resp = ui
                 .interact(close, ui.id().with("hello-close"), Sense::click())
                 .on_hover_cursor(CursorIcon::PointingHand);
-            if resp.hovered() {
-                p.rect_filled(close, 7, Color32::from_rgb(183, 34, 52));
-            }
+            let over = controls::hover(ctx, resp.id, resp.hovered());
+            p.rect_filled(close, 7, Color32::from_rgb(183, 34, 52).gamma_multiply(over));
             self.icon(&p, "hide", close.center(), if small { 19. } else { 15. }, TEXT);
             if resp.clicked() {
                 return self.end_hello(true);
@@ -271,9 +296,15 @@ impl App {
     }
 }
 #[test]
-fn cycles_whole_characters() {
-    assert_eq!(greeting(1., false, 0), "Vítej");
-    assert_eq!(greeting(1., true, 0), "Welcome");
-    assert_eq!(greeting(3.5, false, 0), "Welcome");
-    assert_eq!(greeting(26., false, 0), "Vítej");
+fn greets_once_in_every_language() {
+    assert_eq!(greeting(1., false), ("Vítej", 1.));
+    assert_eq!(greeting(1., true), ("Welcome", 1.));
+    assert_eq!(greeting(3.5, false), ("Welcome", 1.));
+    assert_eq!(greeting(26., false), ("Vítej", 1.));
+    assert_eq!(greeting(90., false), ("Vítej", 1.));
+    // Words change only while nothing is visible.
+    for i in 1..=10 {
+        assert!(greeting(i as f64 * 2.5 - 0.001, false).1 < 0.05);
+        assert!(greeting(i as f64 * 2.5 + 0.001, false).1 < 0.05);
+    }
 }

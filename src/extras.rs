@@ -153,7 +153,9 @@ pub fn loops(v: &str) -> Result<String> {
     Ok((number(v, &[2, 3, 5])? - 1).to_string())
 }
 pub fn picture(job: &Job, path: &Path) -> Result<()> {
-    let img = pictures::read(Path::new(&job.source))?;
+    let img = pictures::read(Path::new(&job.source), |size, _, _| {
+        size * if job.kind == "sharpen" { 10. } else { 3. }
+    })?;
     let (w, h) = img.dimensions();
     let v = job.option.as_str();
     let out = match job.kind.as_str() {

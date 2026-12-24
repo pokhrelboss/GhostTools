@@ -1,5 +1,5 @@
 <h1 align="center">GhostTools</h1>
-<p align="center">Record game clips, translate chat and connect your phone.<br><b>101 tools in one Windows app.</b><br>Linux beta available.<b></b></p>
+<p align="center">Record game clips, translate chat and connect your phone.<br><b>103 tools in one Windows app.</b><br>Linux beta available.<b></b></p>
 
 <p align="center">
   <a href="https://github.com/pokhrelboss/GhostTools/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/pokhrelboss/GhostTools?style=flat-square&amp;label=Release&amp;labelColor=19191d&amp;color=60e5a0"></a>
@@ -17,7 +17,7 @@
 
 ## One app, two layouts
 
-Press <kbd>Ctrl</kbd> + <kbd>M</kbd> to switch at any time. Both layouts include all 101 tools.
+Press <kbd>Ctrl</kbd> + <kbd>M</kbd> to switch at any time. Both layouts include all 103 tools.
 
 <table>
   <tr>
@@ -54,7 +54,7 @@ Select a screenshot for a closer look. These previews use demo data.
 </table>
 
 <details>
-<summary><b>Explore all 101 tools & screenshots</b></summary>
+<summary><b>Explore all 103 tools & screenshots</b></summary>
 
 Select any tool name to see its window.
 
@@ -69,7 +69,7 @@ Select any tool name to see its window.
 | **Files & automation** (8) | Internet speed · Limiter · Duplicate · Restore · [Disk map](docs/tools/disk.png) · [Uninstaller](docs/tools/uninstall.png) · [Auto Sorter](docs/tools/sorter.png) · [Auto clicker](docs/tools/clicker.png) |
 | **Documents** (1) | Word, Excel and images to PDF · PDF pages to images · Text from scans · Smaller PDF |
 | **Text & developer tools** (9) | [Word count](docs/tools/count.png) · [Letter case](docs/tools/case.png) · [Clean lines](docs/tools/lines.png) · [JSON formatter](docs/tools/json.png) · [Base64](docs/tools/b64.png) · [URL encoding](docs/tools/urlencode.png) · [Password maker](docs/tools/password.png) · [UUID generator](docs/tools/uuid.png) · [Unix time](docs/tools/epoch.png) |
-| **Everyday utilities** (5) | [Data size](docs/tools/units.png) · [Percentages](docs/tools/percent.png) · [Stopwatch](docs/tools/watch.png) · [Countdown](docs/tools/countdown.png) · [Random picker](docs/tools/draw.png) |
+| **Everyday utilities** (7) | Anti screen share · Symbol library · [Data size](docs/tools/units.png) · [Percentages](docs/tools/percent.png) · [Stopwatch](docs/tools/watch.png) · [Countdown](docs/tools/countdown.png) · [Random picker](docs/tools/draw.png) |
 
 </details>
 
@@ -89,7 +89,7 @@ Save any clips you want to keep, then select **Update now** when prompted. Ghost
 
 ## Linux (beta)
 
-The Linux build is new and has mostly been tested on Arch, so expect rough edges and please report them. `ghosttools-linux` has the same 101 tools with native back-ends for PipeWire/PulseAudio, Wayland and X11.
+The Linux build is new and has mostly been tested on Arch, so expect rough edges and please report them. `ghosttools-linux` has the same tools except Anti screen share, with native back-ends for PipeWire/PulseAudio, Wayland and X11.
 
 [Download the AppImage](https://github.com/pokhrelboss/GhostTools/releases/latest/download/GhostTools-Linux-x86_64.AppImage), then run:
 

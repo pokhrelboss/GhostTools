@@ -10,13 +10,19 @@ use std::{
 };
 
 const TTL: Duration = Duration::from_secs(900);
+/// How long a transfer that has already started may continue after that.
+const LONGEST: Duration = Duration::from_secs(7200);
 const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const PAGE: &str = include_str!("../ui/phone.html");
 
 fn safe_name(name: &str) -> String {
-    let mut new: String = name
+    // A cut extension would leave a file that nothing opens.
+    let dot = name.rfind('.').filter(|i| name[*i..].chars().count() <= 17);
+    let (stem, ext) = name.split_at(dot.unwrap_or(name.len()));
+    let mut new: String = stem
         .chars()
-        .take(120)
+        .take(120 - ext.chars().count())
+        .chain(ext.chars())
         .map(|c| {
             if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
                 '_'
@@ -29,17 +35,7 @@ fn safe_name(name: &str) -> String {
     if new.is_empty() {
         return "file".into();
     }
-    let base = new
-        .split('.')
-        .next()
-        .unwrap()
-        .trim_end()
-        .to_ascii_uppercase();
-    if matches!(
-        base.as_str(),
-        "CON" | "AUX" | "NUL" | "PRN" | "CONIN$" | "CONOUT$"
-    ) || (base.starts_with("COM") || base.starts_with("LPT")) && base.chars().count() == 4
-    {
+    if engine::reserved(&new) {
         new.insert(0, '_');
     }
     let lower = new.to_ascii_lowercase();
@@ -121,12 +117,34 @@ struct State {
     expires: Mutex<Instant>,
     stop: AtomicBool,
     clients: AtomicUsize,
+    transfers: AtomicUsize,
     activity: Mutex<Activity>,
     progress: Progress,
 }
+/// A file on its way. It may finish even after the session expires.
+struct Transfer<'a>(&'a State);
+impl<'a> Transfer<'a> {
+    fn new(s: &'a State) -> Self {
+        s.transfers.fetch_add(1, SeqCst);
+        Self(s)
+    }
+}
+impl Drop for Transfer<'_> {
+    fn drop(&mut self) {
+        self.0.transfers.fetch_sub(1, SeqCst);
+    }
+}
 impl State {
+    /// New requests are welcome.
     fn open(&self) -> bool {
         !self.stop.load(SeqCst) && Instant::now() < *self.expires.lock().unwrap()
+    }
+    /// Open, or still finishing files that started in time.
+    fn running(&self) -> bool {
+        self.open()
+            || !self.stop.load(SeqCst)
+                && self.transfers.load(SeqCst) > 0
+                && Instant::now() < *self.expires.lock().unwrap() + LONGEST
     }
     fn seconds(&self) -> u64 {
         self.expires
@@ -136,7 +154,7 @@ impl State {
             .as_secs()
     }
     fn check(&self) -> io::Result<()> {
-        if self.open() {
+        if self.running() {
             Ok(())
         } else {
             Err(io::ErrorKind::ConnectionAborted.into())
@@ -192,6 +210,7 @@ impl Share {
             expires: Mutex::new(Instant::now() + TTL),
             stop: AtomicBool::new(false),
             clients: AtomicUsize::new(0),
+            transfers: AtomicUsize::new(0),
             activity: Default::default(),
             progress: Default::default(),
         });
@@ -208,7 +227,7 @@ impl Share {
         let s = share.state.clone();
         thread::Builder::new().name("GhostTools LAN".into()).spawn(move || {
             let mut idle = 40;
-            while s.open() {
+            while s.running() {
                 match socket.accept() {
                     Ok((stream, peer)) => {
                         idle = 2;
@@ -334,6 +353,7 @@ fn serve(mut stream: TcpStream, s: &State) -> io::Result<()> {
             let Ok(file) = fs::File::open(&p) else {
                 return error(&mut stream, "404 Not Found");
             };
+            let _transfer = Transfer::new(s);
             let meta = file.metadata()?;
             if !meta.is_file() {
                 return error(&mut stream, "404 Not Found");
@@ -397,6 +417,7 @@ fn serve(mut stream: TcpStream, s: &State) -> io::Result<()> {
                 return error(&mut stream, "400 Bad Request");
             }
             let name = safe_name(&name);
+            let _transfer = Transfer::new(s);
             {
                 let mut a = s.activity.lock().unwrap();
                 if len > LIMIT || a.used + len > 4 * LIMIT || a.received + a.pending >= 1000 {
@@ -468,7 +489,7 @@ impl Panel {
         }
     }
     pub fn expire(&mut self, en: bool) {
-        if self.share.as_ref().is_some_and(|s| !s.state.open()) {
+        if self.share.as_ref().is_some_and(|s| !s.state.running()) {
             self.stop();
             self.message = tr(en, "Přenos skončil.", "Session ended.").into();
         }
@@ -1043,6 +1064,54 @@ mod tests {
         assert!(!state.open());
     }
     #[test]
+    fn a_running_upload_outlives_the_session() {
+        let root = tempfile::tempdir().unwrap();
+        let mut panel = Panel::default();
+        panel.share = Some(Share::start(Ipv4Addr::LOCALHOST, root.path().into(), vec![]).unwrap());
+        let s = panel.share.as_ref().unwrap().state.clone();
+        let mut c = TcpStream::connect(&s.host).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let head = format!(
+            "POST {}upload/big.bin HTTP/1.1\r\nHost: {}\r\nX-GhostTools: 1\r\nContent-Length: 6\r\n\r\none",
+            s.prefix, s.host
+        );
+        c.write_all(head.as_bytes()).unwrap();
+        while s.activity.lock().unwrap().pending == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        *s.expires.lock().unwrap() = Instant::now();
+        thread::sleep(Duration::from_millis(150));
+        panel.expire(true);
+        assert!(panel.sharing());
+        // Nothing new may start.
+        assert!(request(&s, "GET", "files", &[]).starts_with(b"HTTP/1.1 403"));
+        assert!(request(&s, "POST", "upload/new.bin", b"x").starts_with(b"HTTP/1.1 403"));
+        c.write_all(b"two").unwrap();
+        let mut reply = Vec::new();
+        c.read_to_end(&mut reply).unwrap();
+        assert!(reply.starts_with(b"HTTP/1.1 201"), "{}", String::from_utf8_lossy(&reply));
+        assert_eq!(fs::read(root.path().join("big.bin")).unwrap(), b"onetwo");
+        while s.running() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        panel.expire(true);
+        assert!(!panel.sharing());
+    }
+    #[test]
+    fn stopping_ends_a_running_upload() {
+        let root = tempfile::tempdir().unwrap();
+        let share = Share::start(Ipv4Addr::LOCALHOST, root.path().into(), vec![]).unwrap();
+        let s = share.state.clone();
+        let _transfer = Transfer::new(&s);
+        *s.expires.lock().unwrap() = Instant::now();
+        assert!(s.running() && !s.open());
+        *s.expires.lock().unwrap() = Instant::now() - LONGEST;
+        assert!(!s.running());
+        *s.expires.lock().unwrap() = Instant::now() + TTL;
+        drop(share);
+        assert!(!s.running() && s.check().is_err());
+    }
+    #[test]
     fn parallel_uploads_with_matching_names_do_not_overwrite() {
         let root = tempfile::tempdir().unwrap();
         let share = Share::start(Ipv4Addr::LOCALHOST, root.path().into(), vec![]).unwrap();
@@ -1155,6 +1224,13 @@ mod tests {
         assert!(request(s, "GET", "file/0", &[]).starts_with(b"HTTP/1.1 404"));
         assert_eq!(root.path().read_dir().unwrap().count(), 0);
         assert_eq!(safe_name("NUL.txt"), "_NUL.txt");
+        assert_eq!(safe_name("com1.jpg"), "_com1.jpg");
+        assert_eq!(safe_name("Comp.jpg"), "Comp.jpg");
+        // A long name is cut before the extension.
+        let long = safe_name(&format!("{}.jpg", "ž".repeat(200)));
+        assert_eq!((long.chars().count(), long.ends_with("ž.jpg")), (120, true));
+        assert_eq!(safe_name(&"a".repeat(200)).len(), 120);
+        assert_eq!(safe_name(&format!("{}.lnk", "a".repeat(200))).len(), 129);
         assert_eq!(safe_name("A:stream"), "A_stream");
         assert_eq!(safe_name("test.lnk"), "test.lnk.download");
     }
