@@ -88,7 +88,7 @@ Save any clips you want to keep, then select **Update now** when prompted. Ghost
 
 ## Linux (beta)
 
-The Linux build is new and has mostly been tested on Arch, so expect rough edges and please report them. `ghosttools-linux` has the same 103 tools with native back-ends for PipeWire/PulseAudio, Wayland and X11.
+The Linux build is new and has mostly been tested on Arch, so expect rough edges and please report them. `ghosttools-linux` has the same tools except Anti screen share, with native back-ends for PipeWire/PulseAudio, Wayland and X11.
 
 It needs `ffmpeg`, `yt-dlp` and `node` from your system for most tools. There is no ready-made download, so build it yourself:
 

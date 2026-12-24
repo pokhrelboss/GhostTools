@@ -1,0 +1,137 @@
+name: Update and release
+# Once a day: bring in a new upstream version, build and test it, then publish
+# it signed. Also publishes a version that is on main but has no release yet.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge a new version
+        id: plan
+        shell: bash
+        env:
+          UPSTREAM: ${{ secrets.UPSTREAM_REPO }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="${UPSTREAM#*/}"
+          for word in "$name" "${name,,}"; do echo "::add-mask::$word"; done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git branch imported origin/imported
+          python scripts/sync.py "$UPSTREAM"
+          python scripts/namecheck.py "$UPSTREAM" --all
+          version=$(sed -n 's/^version = "\(.*\)"\r*$/\1/p' Cargo.toml | head -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Version $version is already published."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            python scripts/fetch_tools.py "$UPSTREAM" "$(git show imported:Cargo.toml | sed -n 's/^version = "\(.*\)"\r*$/\1/p' | head -n 1)"
+            mkdir -p out
+            git bundle create out/source.bundle main imported
+          fi
+      - name: Build
+        if: steps.plan.outputs.publish == 'true'
+        run: .\sestavit.ps1
+      - name: Test
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP; $env:TMP = $env:RUNNER_TEMP
+          .\sestavit.ps1 -Test
+          .\tools\node.exe --test ui\mcp.test.cjs ui\phone.test.cjs
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+      - name: Package
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          $check = Start-Process .\GhostTools.exe -ArgumentList '--check-package' -Wait -PassThru -WindowStyle Hidden
+          if ($check.ExitCode) { throw 'Package check failed' }
+          dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP\wix"
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add WixToolset.Bal.wixext/4.0.6
+          .\portable.ps1
+          .\installer\build.ps1 -Archive ".\dist\GhostTools-${{ steps.plan.outputs.version }}-Windows-x64.zip" -Wix "$env:RUNNER_TEMP\wix\wix.exe"
+          Copy-Item dist\GhostTools-* out
+          Copy-Item src\updates.rs out
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          name: release
+          path: out
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+  # The signing key and write access stay away from the job that runs new code.
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: out
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          NEWS_FILE: out/updates.rs
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          node scripts/notes.cjs "$TAG" out/GhostTools-Setup.exe > notes.md
+          git fetch out/source.bundle main:refs/new/main imported:refs/new/imported
+          git push origin refs/new/main:refs/heads/main refs/new/imported:refs/heads/imported
+          gh release create "$TAG" --draft --target "$(git rev-parse refs/new/main)" --title "GhostTools ${TAG#v}" --notes-file notes.md \
+            out/GhostTools-Setup.exe out/GhostTools-Setup.msi out/GhostTools-*-Windows-x64.zip
+          gh release edit "$TAG" --draft=false --latest
+      - name: Check that installed copies accept it
+        env:
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          for try in 1 2 3 4 5; do
+            found=$(node -e "$(git show refs/new/main:ui/update.cjs)" || true)
+            [ "$found" = "$TAG" ] && exit 0
+            sleep 10
+          done
+          exit 1
+  report:
+    needs: [build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The automatic update needs a hand'
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq length)
+          [ "$open" != 0 ] || gh issue create --title "$title" --body "Nothing was published. See what stopped it: $RUN"
