@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GhostTools
+GenericName=Media and system tools
+Comment=Record clips, convert media and connect your phone
+Comment[cs]=Nahrávání klipů, převody médií a propojení s telefonem
+Exec=ghosttools-linux
+Icon=ghosttools-linux
+Terminal=false
+Categories=Utility;
+Keywords=record;clip;screenshot;convert;mixer;phone;
+StartupWMClass=ghosttools-linux

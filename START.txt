@@ -1,0 +1,70 @@
+GhostTools 1.23.0  |  Windows 10 / 11 x64
+
+CZ
+Rozbal celou složku GhostTools do vlastního adresáře. Spusť GhostTools.exe.
+Ponech knihovny DLL a složku tools vedle programu.
+Předvolby a historie organizéru zůstanou v %APPDATA%\GhostTools na daném PC.
+Windows N může vyžadovat Media Feature Pack. Pro nahrávání a barvy
+monitoru záleží také na grafice a ovladačích.
+
+Průvodce otevřeš také v Nastavení → Obecné → Spustit průvodce.
+Tam změníš i jazyk, spouštění s Windows a uvítací okno po startu.
+Nová instalace má zapnuté klipování. Zastavíš ho v Nástroje → Klipování.
+Klipování a Nahrávání mají každé vlastní kvalitu videa. Předvolba YouTube
+v Nahrávání → Video nastaví nejlepší kvalitu pro střih a nahrání.
+Nahrát hlas doladí mikrofon (Doladit automaticky) a uloží komentář jako WAV.
+
+V OCR a překladači přibliž kolečkem, pravým tlačítkem posuň náhled.
+Přes Upravit nastav výřez v pixelech. Hotovo výběr potvrdí.
+Živý překladač umí přečíst oblast chatu, přeložit větu nebo snímek.
+Po povolení posílá Googlu text z vybrané oblasti. Nesdílej citlivý obsah.
+Stav klipů a čas nahrávání najdeš nad položkou Nastavení a v Nastavení → Aktivita.
+Nahrávání a Klipování najdeš v Nástrojích, zkratky v Nastavení.
+Nové mobilní nástroje vyžadují stejnou důvěryhodnou Wi-Fi a potvrzení
+kódu na PC. Před sdílením schránky vymaž citlivé údaje.
+Návod pro mikrofon, kameru, displej a AI hlas najdeš v README.md.
+
+Mapa disku zobrazí velikosti souborů a složek. Kolečko přibližuje.
+V Odinstalaci po skončení průvodce zkontroluj zbytky. Složky mohou
+obsahovat osobní data, před přesunem do koše je prohlédni.
+
+Pro úklid otevři Třídění souborů, uprav Pravidla a zkontroluj Náhled.
+Tlačítko Vrátit obnoví přesunuté soubory, které se nezměnily.
+Sdílení odkazem používá veřejný server ppng.io. Neodesílej soukromá data.
+Před odesláním vypni automatický náhled odkazu v chatu.
+
+EN
+Extract the entire GhostTools folder to its own directory. Run GhostTools.exe.
+Keep the DLLs and tools folder next to it. Preferences and sorting history
+are stored in %APPDATA%\GhostTools on each PC. Windows N may need the
+Media Feature Pack. Recording and display controls depend on hardware
+and drivers.
+
+Use Settings → General to replay the tour, change the language,
+start with Windows or turn off the welcome window.
+Clipping starts by default. Stop it in Tools → Clipping.
+Clipping and Recording each keep their own video quality. The YouTube preset
+in Recording → Video picks the best quality for editing and uploading.
+Record Voice tunes your microphone (Auto-tune) and saves narration as WAV.
+
+In OCR and Translator, scroll to zoom and right-drag to pan.
+Choose Edit to adjust the area in pixels, then Done to apply it.
+Live Translator works with a chat area, a typed reply or a screenshot.
+Allow Google translation only for text you are comfortable sharing.
+See Settings → Activity for clip status and the recording timer.
+Recording and Clipping are under Tools. Keybinds are under Settings.
+Use a trusted Wi-Fi network. Scan the QR and match the code on the PC.
+Clear sensitive text before sharing your clipboard. Some phone browsers
+require a trusted HTTPS certificate for camera or microphone access.
+For Discord use CABLE Input in GhostTools and CABLE Output in Discord
+with VB-CABLE installed. Use the camera URL in an OBS Browser source
+and start OBS Virtual Camera. Display streams an existing monitor.
+AI model mode requires a local w-okada REST server and a voice model.
+
+Disk map shows sizes by area. Scroll to zoom, drag to pan.
+In Uninstaller, check again after uninstalling. Inspect each suggested
+folder for personal files or game saves before recycling it.
+
+Open Auto Sorter, edit Rules, then preview and confirm. Undo restores
+unchanged files. File link uses a public relay at ppng.io. Avoid private
+files and disable automatic link previews in chat before sharing.

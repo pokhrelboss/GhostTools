@@ -1,0 +1,10 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle Name="GhostTools" Manufacturer="GhostTools" Version="$(var.Version)" UpgradeCode="1AE67876-89B8-45D5-BCED-20145A0FDDC2" IconSourceFile="$(var.Icon)">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="" SuppressOptionsUI="yes" ShowVersion="yes" LaunchTarget="[LocalAppDataFolder]Programs\GhostTools\GhostTools.exe"/>
+    </BootstrapperApplication>
+    <Chain>
+      <MsiPackage SourceFile="$(var.Msi)" Compressed="no" Vital="yes" DownloadUrl="https://github.com/pokhrelboss/GhostTools/releases/download/v$(var.Version)/GhostTools-Setup.msi" />
+    </Chain>
+  </Bundle>
+</Wix>

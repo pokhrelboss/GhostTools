@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101014">
+<title>GhostTools</title>
+<style>
+*{box-sizing:border-box}body{color-scheme:dark;margin:auto;max-width:560px;padding:24px 18px;font:16px/1.45 system-ui,sans-serif;background:#101014;color:#f6f6fa}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:28px;font-size:21px;letter-spacing:-.6px}
+#clock{font-size:14px;color:#67edb1;font-variant-numeric:tabular-nums;letter-spacing:0}
+section{padding:18px;border:1px solid #303038;background:#19191f;border-radius:18px;margin:14px 0}
+h2{font-size:18px;margin:0 0 12px}p,small,footer{font-size:14px;color:#bbbac7;margin:6px 0}
+button,a{font:inherit;font-weight:650;border:0;text-decoration:none;background:#313139;color:inherit;padding:12px 14px;border-radius:11px;cursor:pointer}
+button{background:#62e8ab;color:#101014;width:100%}button:disabled{opacity:.55}
+.row{border-top:1px solid #32323a;padding:14px 0 4px;margin-top:12px}.row div,#status{overflow-wrap:anywhere;min-width:0}
+a{font-size:14px;flex-shrink:0}progress{width:100%;margin-top:16px;accent-color:#62e8ab}#status{white-space:pre-line}
+#cancel{background:#35353d;color:inherit;margin-top:8px}#network{color:#efc586}#queue{overflow-wrap:anywhere}
+body{background:radial-gradient(ellipse at 20% 0%,#152923,transparent 340px),#0d0e13}
+header{margin-bottom:20px}#clock{background:#18332b;border:1px solid #255044;padding:6px 12px;border-radius:20px}
+section{background:linear-gradient(145deg,#1d2027,#15171e);border-color:#30343e;border-radius:21px;box-shadow:0 10px 24px #0002}
+h2{display:flex;align-items:center;gap:10px;font-size:17px}
+h2:before{display:grid;place-items:center;width:34px;height:34px;background:#213b34;color:#75edbd;border-radius:12px;font-size:21px;content:"↗"}
+#from:before{content:"↙";color:#afbaff;background:#2c2f47}
+#noteTitle:before{content:"T";font-size:16px}
+button,a{border-radius:14px}a{background:#292c38;color:#c1caff}
+button:active,a:active{filter:brightness(.85)}
+#draft{background:#101218;border:1px solid #343945;border-radius:12px;color:white;min-height:84px}
+</style>
+<header><strong>✥ &nbsp;GhostTools</strong><span id="clock"></span></header>
+<section>
+<h2 id="to"></h2>
+<input type="file" id="pick" multiple hidden>
+<button type="button" id="send" disabled></button>
+<progress id="bar" hidden max="1"></progress>
+<p role="status" id="queue"></p>
+<button type="button" id="cancel" hidden></button>
+<p role="status" id="status"></p>
+</section>
+<section>
+<h2 id="from"></h2>
+<p id="network" role="status"></p>
+<div id="list"></div>
+</section>
+<section id="notes" hidden><h2 id="noteTitle"></h2>
+<p id="incoming" style="overflow-wrap:anywhere;white-space:pre-wrap"></p><button id="copyNote"></button>
+<textarea id="draft" maxlength="16000" style="width:100%;margin:16px 0;padding:10px;font:inherit"></textarea>
+<button id="pushNote"></button><p role="status" id="noteStatus"></p></section>
+<footer id="note"></footer>
+<script>
+'use strict';
+const base=globalThis.location?.pathname||'';
+if(base.includes('/p/'))try{
+ const {path,entry}=JSON.parse(sessionStorage.getItem('ghosttools-entry'));
+ if(path===base&&/^\/open\/[a-f0-9]{32}\/$/.test(entry))window.history.replaceState(null,'',entry);
+}catch{}
+const by=id=>document.getElementById(id);
+const cz=/^cs/i.test(navigator.language),t=(a,b)=>cz?a:b;
+document.documentElement.lang=cz?'cs':'en';
+by('to').textContent=t('Z telefonu do počítače','Phone to PC');
+by('from').textContent=t('Z počítače do telefonu','PC to phone');
+by('send').textContent=t('Vybrat a poslat soubory','Choose files to send');
+by('note').textContent=t('Výběr z PC se obnovuje automaticky. Nech stránku otevřenou. Limit je 2 GB na soubor a 8 GB za relaci.','Files from the PC refresh automatically. Keep this page open. Up to 2 GB per file and 8 GB per session.');
+by('cancel').textContent=t('Zrušit zbývající přenosy','Cancel remaining uploads');
+const closed=t('Spojení skončilo. Načti nový QR kód.','Session closed. Scan a new QR code.');
+by('noteTitle').textContent=t('Text a odkazy','Text and links');
+by('copyNote').textContent=t('Zkopírovat','Copy');
+by('pushNote').textContent=t('Poslat do PC','Send to PC');
+by('copyNote').onclick=async()=>{
+ try{await navigator.clipboard.writeText(by('incoming').textContent);by('noteStatus').textContent=t('Zkopírováno','Copied')}
+ catch{by('noteStatus').textContent=t('Označ a zkopíruj text.','Select and copy the text.')}
+};
+by('pushNote').onclick=async()=>{
+ try{
+  const r=await fetch(base+'note',{method:'POST',headers:{'X-GhostTools':'1'},body:by('draft').value});
+  if(!r.ok)throw Error();
+  by('noteStatus').textContent=t('Odesláno','Sent');
+ }catch{by('noteStatus').textContent=t('Přenos selhal','Transfer failed')}
+};
+let until=0, revision=0, polling=false, stopped=false, timer;
+function tick(){
+ if(!until||stopped)return;
+ const n=Math.max(0,Math.ceil((until-Date.now())/1000));
+ by('clock').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+ if(!n){by('send').disabled=true;by('list').textContent=closed;revision=0}
+}
+function render(files){
+ const list=by('list');
+ list.textContent=files.length?'':t('Přidej soubory v GhostTools. Objeví se tady.','Add files in GhostTools and they will appear here.');
+ for(const f of files){
+  const row=document.createElement('div'),name=document.createElement('div'),link=document.createElement('a'),size=document.createElement('small');
+  row.className='row';name.textContent=f.name;
+  size.textContent=f.size<1048576?Math.ceil(f.size/1024)+' KB':(f.size/1048576).toFixed(1)+' MB';
+  name.append(document.createElement('br'),size);
+  link.textContent=t('Stáhnout','Download');link.href=base+'file/'+f.id;link.download=f.name;
+  row.append(name,link);list.append(row);
+ }
+}
+async function connect(){
+ clearTimeout(timer);
+ if(stopped||polling||document.hidden)return;
+ polling=true;
+ const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),8000);
+ try{
+  const r=await fetch(base+'files',{cache:'no-store',headers:{'X-Revision':String(revision)},signal:abort.signal});
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  until=Date.now()+data.seconds*1000;
+  by('network').textContent='';
+  by('send').disabled=false;
+  if(typeof data.portal==='string'){
+   by('notes').hidden=false;
+   by('copyNote').hidden=!data.portal;
+   if(by('incoming').textContent!==data.portal)by('incoming').textContent=data.portal;
+  }
+  if(data.files){render(data.files);revision=data.revision}
+  tick();
+ }catch{
+  by('send').disabled=true;
+  if(until&&Date.now()>=until){
+   tick();stopped=true;by('network').textContent='';
+  }else by('network').textContent=t('Čekám na připojení k PC. Zkontroluj Wi-Fi a sdílení.','Reconnecting. Check Wi-Fi and sharing on the PC.');
+ }finally{
+  clearTimeout(timeout);polling=false;
+  if(!document.hidden&&!stopped)timer=setTimeout(connect,by('send').disabled?4000:1500);
+ }
+}
+const pending=[],active=new Map(),history=[];
+let done=0,total=0;
+function progress(){
+ const busy=active.size>0;
+ by('cancel').hidden=by('bar').hidden=!busy;
+ by('send').textContent=busy?t('Přidat další soubory','Add more files'):t('Vybrat a poslat soubory','Choose files to send');
+ by('queue').textContent=busy?(done+' / '+total+' · '+Array.from(active.values(),x=>x.name).join(', ')):'';
+ by('bar').value=(done+Array.from(active.values()).reduce((n,x)=>n+x.fraction,0))/Math.max(total,1);
+}
+function pump(){
+ while(active.size<2&&pending.length){
+  const file=pending.shift();
+  const x=new XMLHttpRequest(),item={name:file.name,fraction:0};
+  active.set(x,item);
+  x.open('POST',base+'upload/'+encodeURIComponent(file.name));
+  x.setRequestHeader('X-GhostTools','1');
+  x.upload.onprogress=e=>{if(e.lengthComputable){item.fraction=e.loaded/e.total;progress()}};
+  let cancelled=false;
+  x.onabort=()=>{cancelled=true};
+  x.onloadend=()=>{
+   active.delete(x);done++;
+   let saved;
+   if(x.status===201)try{saved=JSON.parse(x.responseText).name}catch{}
+   const reason=cancelled?t('Zrušeno','Cancelled'):x.status===413?t('Překročen limit.','Limit exceeded.'):t('Ověř přijetí na PC.','Check receipt on the PC.');
+   history.unshift(saved?'✓ '+saved:'× '+file.name+' · '+reason);
+   history.length=Math.min(12,history.length);
+   by('status').textContent=history.join('\n');
+   pump();
+  };
+  x.send(file);
+ }
+ progress();
+}
+by('send').onclick=()=>by('pick').click();
+by('pick').onchange=e=>{
+ if(!active.size){done=total=0;history.length=0;by('status').textContent=''}
+ for(const file of e.target.files){
+  if(file.size>2147483648){history.unshift('× '+file.name+' · '+t('Limit je 2 GB.','2 GB limit.'));continue}
+  pending.push(file);total++;
+ }
+ by('status').textContent=history.join('\n');
+ e.target.value='';pump();
+};
+by('cancel').onclick=()=>{
+ total-=pending.length;pending.length=0;
+ for(const x of Array.from(active.keys()))x.abort();
+};
+document.addEventListener('visibilitychange',connect);
+window.addEventListener('online',connect);
+setInterval(tick,1000);
+connect();
+</script>
+</html>

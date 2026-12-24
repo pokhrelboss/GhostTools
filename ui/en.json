@@ -1,0 +1,1453 @@
+[
+  {
+    "id": "capture",
+    "title": "Recording",
+    "sub": "Screen, window & audio",
+    "type": "capture",
+    "tags": "zaznam recording nahravani record obrazovka screen video audio",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "clicker",
+    "title": "Auto clicker",
+    "sub": "Cursor or ordered points",
+    "type": "clicker",
+    "tags": "autoclicker auto clicker makro myš klikání sekvence pozice",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "finder",
+    "title": "Color Finder",
+    "sub": "Pick a pixel from a photo",
+    "type": "finder",
+    "group": "photo",
+    "tags": "barva obrázek kapátko pipeta pixel HEX RGB color colour picker eyedropper alpha foto photo",
+    "category": "images"
+  },
+  {
+    "id": "palette",
+    "title": "Photo palette",
+    "sub": "Main colors as HEX",
+    "type": "finder",
+    "group": "photo",
+    "tags": "palette paleta barvy photo dominant colors hex",
+    "category": "images"
+  },
+  {
+    "id": "imageinfo",
+    "title": "Image info",
+    "sub": "Size and aspect ratio",
+    "type": "finder",
+    "group": "photo",
+    "tags": "foto rozměry resolution megapixels průhlednost transparency",
+    "category": "images"
+  },
+  {
+    "id": "contrast",
+    "title": "Color contrast",
+    "sub": "Text readability",
+    "type": "studio",
+    "group": "photo",
+    "tags": "text pozadí background contrast ratio kontrast",
+    "category": "images"
+  },
+  {
+    "id": "shades",
+    "title": "Color shades",
+    "sub": "From light to dark",
+    "type": "studio",
+    "group": "photo",
+    "tags": "shades hex odstíny tints barvy",
+    "category": "images"
+  },
+  {
+    "id": "gradient",
+    "title": "Gradient maker",
+    "sub": "Two colors and CSS",
+    "type": "studio",
+    "group": "photo",
+    "tags": "gradient css color přechod",
+    "category": "images"
+  },
+  {
+    "id": "mega",
+    "title": "Mega Converter",
+    "sub": "34 formats · batch mode",
+    "type": "file",
+    "tags": "mega converter převod převodník konvertor batch hromadně mp4 mkv mov webm avi m4v ts flv ogv gif mp3 wav flac m4a aac opus ogg aiff wma ac3 caf png jpg webp bmp tiff ico avif tga ppm pdf srt vtt ass video image zvuk titulky",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "ytvideo",
+    "title": "YouTube → MP4",
+    "sub": "Videos & Shorts · 4K",
+    "type": "url",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p",
+      "2160": "4K"
+    },
+    "opt": "1080",
+    "hint": "Try 1080p or choose 720p for a smaller file. Only download videos you have permission to save.",
+    "action": "Download MP4",
+    "tags": "yt video download stáhnout",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "ytaudio",
+    "title": "YouTube → MP3",
+    "sub": "Videos & Shorts",
+    "type": "url",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "192 kb/s suits everyday listening. Only download videos you have permission to save.",
+    "action": "Download MP3",
+    "tags": "yt audio download stáhnout hudba",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "tiktokvideo",
+    "title": "TikTok → MP4",
+    "sub": "Best available video",
+    "type": "url",
+    "placeholder": "https://www.tiktok.com/@…/video/…",
+    "hint": "Paste a public link. No watermark skips marked versions. Logos embedded in the image remain.",
+    "action": "Download MP4",
+    "tags": "tik tok tiktok video download stáhnout reels",
+    "group": "video",
+    "category": "online",
+    "label": "Video version",
+    "options": {
+      "auto": "Best available",
+      "clean": "No watermark"
+    },
+    "opt": "auto"
+  },
+  {
+    "id": "tiktokaudio",
+    "title": "TikTok → MP3",
+    "sub": "Audio from video",
+    "type": "url",
+    "placeholder": "https://vm.tiktok.com/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste the video link, not the sound page. Only download videos you have permission to save.",
+    "action": "Download MP3",
+    "tags": "tik tok tiktok audio music hudba download stáhnout",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "twitchvideo",
+    "title": "Twitch → MP4",
+    "sub": "Clip or VOD",
+    "type": "url",
+    "placeholder": "https://www.twitch.tv/videos/…",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p"
+    },
+    "opt": "1080",
+    "hint": "Paste a public clip or past broadcast you have permission to download.",
+    "action": "Download MP4",
+    "tags": "Twitch vod stream clip klip download stáhnout záznam MP4",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "twitchaudio",
+    "title": "Twitch → MP3",
+    "sub": "Clip or VOD audio",
+    "type": "url",
+    "placeholder": "https://www.twitch.tv/videos/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste a public clip or past broadcast you have permission to download.",
+    "action": "Download MP3",
+    "tags": "Twitch vod stream clip klip download stáhnout záznam MP3",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "kickvideo",
+    "title": "Kick → MP4",
+    "sub": "Clip or VOD",
+    "type": "url",
+    "placeholder": "https://kick.com/…/videos/…",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p"
+    },
+    "opt": "1080",
+    "hint": "Paste a public clip or past broadcast you have permission to download.",
+    "action": "Download MP4",
+    "tags": "Kick vod stream clip klip download stáhnout záznam MP4",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "kickaudio",
+    "title": "Kick → MP3",
+    "sub": "Clip or VOD audio",
+    "type": "url",
+    "placeholder": "https://kick.com/…/videos/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste a public clip or past broadcast you have permission to download.",
+    "action": "Download MP3",
+    "tags": "Kick vod stream clip klip download stáhnout záznam MP3",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "frame",
+    "title": "Video frame",
+    "sub": "Save a still as PNG",
+    "type": "file",
+    "formats": "MP4, MOV, WebM, MKV",
+    "label": "Time in seconds",
+    "opt": "0",
+    "number": [
+      0,
+      86400,
+      0.01
+    ],
+    "hint": "Use 0 for the first frame or 90 for one minute and a half.",
+    "action": "Save frame",
+    "tags": "foto screenshot picture thumbnail video png obrázek náhled",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "volume",
+    "title": "Audio volume",
+    "sub": "Boost or reduce audio",
+    "type": "file",
+    "formats": "Video or audio file",
+    "label": "Volume in percent",
+    "opt": "150",
+    "number": [
+      1,
+      400,
+      1
+    ],
+    "hint": "100% keeps the level. 50% lowers it. Videos export as MP3 audio only.",
+    "action": "Save MP3",
+    "tags": "hlasitost volume louder sound gain mp3 audio boost",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "rotate",
+    "title": "Rotate image",
+    "sub": "Turn or mirror",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "label": "Transform",
+    "options": {
+      "left": "↶ 90°",
+      "right": "↷ 90°",
+      "half": "180°",
+      "mirror": "Mirror"
+    },
+    "opt": "right",
+    "hint": "Save a PNG copy. Mirror swaps the left and right sides.",
+    "action": "Save PNG",
+    "tags": "otočit flip mirror rotate obrázek image zrcadlo",
+    "group": "video",
+    "category": "images"
+  },
+  {
+    "id": "gif",
+    "title": "Video to GIF",
+    "sub": "Short animation",
+    "type": "file",
+    "formats": "MP4, MOV, WebM, MKV",
+    "label": "Length from start",
+    "options": {
+      "3": "3 s",
+      "5": "5 s",
+      "10": "10 s"
+    },
+    "opt": "5",
+    "hint": "Uses the beginning of the video. Try 5 seconds for sharing.",
+    "action": "Create GIF",
+    "tags": "gif animace animation",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "mute",
+    "title": "Mute video",
+    "sub": "Silent MP4",
+    "type": "file",
+    "formats": "MP4, MOV, WebM, MKV",
+    "hint": "Creates a copy without audio tracks. Keeps the original file.",
+    "action": "Save without audio",
+    "tags": "mute remove audio odstranit zvuk odmlčet",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "cutout",
+    "title": "Remove background",
+    "sub": "Transparent PNG",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "hint": "Your photo stays on this PC. A distinct subject works best.",
+    "action": "Remove background",
+    "tags": "remove bg background ai fotka obrázek",
+    "group": "video",
+    "category": "images"
+  },
+  {
+    "id": "convert",
+    "title": "Convert image",
+    "sub": "JPG, PNG, WebP",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "label": "Output format",
+    "options": {
+      "jpg": "JPG",
+      "png": "PNG",
+      "webp": "WebP"
+    },
+    "opt": "png",
+    "hint": "Use JPG for photos or PNG for transparency. GIFs use the first frame.",
+    "action": "Convert image",
+    "tags": "image converter jpeg změnit formát",
+    "group": "video",
+    "category": "images"
+  },
+  {
+    "id": "compress",
+    "title": "Compress video",
+    "sub": "MP4 output",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM and more",
+    "label": "Compression",
+    "options": {
+      "23": "Low",
+      "28": "Medium",
+      "33": "High"
+    },
+    "opt": "28",
+    "hint": "Start with Medium. High saves more space but loses detail.",
+    "action": "Compress video",
+    "tags": "compress velikost redukce",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "extract",
+    "title": "Extract audio",
+    "sub": "MP3, WAV, FLAC",
+    "type": "file",
+    "formats": "Video or audio file",
+    "label": "Output format",
+    "options": {
+      "mp3": "MP3",
+      "wav": "WAV",
+      "flac": "FLAC"
+    },
+    "opt": "mp3",
+    "hint": "Use MP3 for listening or WAV for editing. Saves the first audio track.",
+    "action": "Save audio",
+    "tags": "extract audio video mp4 hudba",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "resize",
+    "title": "Resize image",
+    "sub": "Downscale to PNG",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "label": "Longest edge in pixels",
+    "opt": "1080",
+    "number": [
+      16,
+      16384,
+      1
+    ],
+    "hint": "Keeps the aspect ratio and saves a PNG. Smaller images are not enlarged.",
+    "action": "Resize image",
+    "tags": "foto px resize velikost obrázek",
+    "group": "video",
+    "category": "images"
+  },
+  {
+    "id": "qr",
+    "title": "Create QR code",
+    "sub": "From a link or text",
+    "type": "text",
+    "hint": "Saves a PNG. Your text stays on this PC.",
+    "action": "Create QR code",
+    "tags": "qr code generator generátor",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "speed",
+    "title": "Video speed",
+    "sub": "Slow down or speed up",
+    "label": "Setting",
+    "options": {
+      "half": "0.5×",
+      "slow": "0.75×",
+      "fast": "1.5×",
+      "double": "2×"
+    },
+    "opt": "fast",
+    "group": "video",
+    "hint": "Slow down or speed up. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Rychlost videa Video speed Zpomalit nebo zrychlit Slow down or speed up MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "fps",
+    "title": "Frame rate",
+    "sub": "Frames per second",
+    "label": "Setting",
+    "options": {
+      "24": "24",
+      "30": "30",
+      "50": "50",
+      "60": "60"
+    },
+    "opt": "30",
+    "group": "video",
+    "hint": "Frames per second. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Změnit FPS Frame rate Počet snímků za sekundu Frames per second MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "vsize",
+    "title": "Video size",
+    "sub": "Height in pixels",
+    "label": "Setting",
+    "options": {
+      "480": "480p",
+      "720": "720p",
+      "1080": "1080p",
+      "1440": "1440p"
+    },
+    "opt": "720",
+    "group": "video",
+    "hint": "Height in pixels. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Rozlišení videa Video size Výška v pixelech Height in pixels MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "turn",
+    "title": "Rotate video",
+    "sub": "Rotate or mirror",
+    "label": "Setting",
+    "options": {
+      "left": "↶ 90°",
+      "right": "↷ 90°",
+      "half": "180°",
+      "mirror": "Mirror"
+    },
+    "opt": "right",
+    "group": "video",
+    "hint": "Rotate or mirror. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Otočit video Rotate video Otočení a zrcadlení Rotate or mirror MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "vcrop",
+    "title": "Video crop",
+    "sub": "Crop from center",
+    "label": "Setting",
+    "options": {
+      "square": "1:1",
+      "wide": "16:9",
+      "tall": "9:16",
+      "post": "4:5"
+    },
+    "opt": "tall",
+    "group": "video",
+    "hint": "Crop from center. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Ořez videa Video crop Výřez ze středu Crop from center MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "repeat",
+    "title": "Loop video",
+    "sub": "Repeat in one video",
+    "label": "Setting",
+    "options": {
+      "2": "2×",
+      "3": "3×",
+      "5": "5×"
+    },
+    "opt": "2",
+    "group": "video",
+    "hint": "Repeat in one video. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Smyčka videa Loop video Opakovat v jednom videu Repeat in one video MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "mp4",
+    "title": "Convert to MP4",
+    "sub": "H.264 and AAC",
+    "label": "Setting",
+    "group": "video",
+    "hint": "H.264 and AAC. The original stays untouched.",
+    "type": "file",
+    "formats": "MP4, MOV, MKV, WebM…",
+    "action": "Save MP4",
+    "tags": "Převod do MP4 Convert to MP4 Pro sdílení a přehrávání H.264 and AAC MP4 video",
+    "category": "media"
+  },
+  {
+    "id": "normalize",
+    "title": "Normalize audio",
+    "sub": "Target level in LUFS",
+    "label": "Setting",
+    "options": {
+      "14": "−14",
+      "16": "−16",
+      "19": "−19"
+    },
+    "opt": "16",
+    "group": "audio",
+    "hint": "Try −16 LUFS for speech.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Srovnat hlasitost Normalize audio Cílová hlasitost v LUFS Target level in LUFS MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "denoise",
+    "title": "Reduce noise",
+    "sub": "Steady background noise",
+    "label": "Setting",
+    "options": {
+      "6": "Low",
+      "12": "Medium",
+      "20": "High"
+    },
+    "opt": "12",
+    "group": "audio",
+    "hint": "Steady background noise. The original stays untouched.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Potlačit šum Reduce noise Stálý šum na pozadí Steady background noise MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "mono",
+    "title": "Mono audio",
+    "sub": "Mix or pick a channel",
+    "label": "Setting",
+    "options": {
+      "mix": "Mix",
+      "left": "Left",
+      "right": "Right"
+    },
+    "opt": "mix",
+    "group": "audio",
+    "hint": "For a single microphone use Mix.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Převod na mono Mono audio Sloučit či vybrat kanál Mix or pick a channel MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "tempo",
+    "title": "Audio speed",
+    "sub": "Keep the same pitch",
+    "label": "Setting",
+    "options": {
+      "half": "0.5×",
+      "slow": "0.75×",
+      "fast": "1.5×",
+      "double": "2×"
+    },
+    "opt": "fast",
+    "group": "audio",
+    "hint": "Keep the same pitch. The original stays untouched.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Tempo zvuku Audio speed Beze změny výšky tónu Keep the same pitch MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "bass",
+    "title": "Bass boost",
+    "sub": "Enhance low frequencies",
+    "label": "Setting",
+    "options": {
+      "3": "3 dB",
+      "6": "6 dB",
+      "9": "9 dB"
+    },
+    "opt": "3",
+    "group": "audio",
+    "hint": "Enhance low frequencies. The original stays untouched.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Posílit basy Bass boost Zvýraznění hlubokých tónů Enhance low frequencies MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "fade",
+    "title": "Fade in",
+    "sub": "Smooth audio start",
+    "label": "Setting",
+    "options": {
+      "1": "1 s",
+      "2": "2 s",
+      "5": "5 s"
+    },
+    "opt": "2",
+    "group": "audio",
+    "hint": "Smooth audio start. The original stays untouched.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Náběh zvuku Fade in Pozvolný začátek Smooth audio start MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "silence",
+    "title": "Shorten pauses",
+    "sub": "Gaps longer than 0.7 s",
+    "label": "Setting",
+    "options": {
+      "30": "High",
+      "40": "Medium",
+      "50": "Low"
+    },
+    "opt": "40",
+    "group": "audio",
+    "hint": "Start low to keep soft words.",
+    "type": "file",
+    "formats": "Audio or video",
+    "action": "Save MP3",
+    "tags": "Zkrátit ticho Shorten pauses Pauzy delší než 0,7 s Gaps longer than 0.7 s MP3 audio",
+    "category": "media"
+  },
+  {
+    "id": "crop",
+    "title": "Crop image",
+    "sub": "Crop from center",
+    "label": "Setting",
+    "options": {
+      "square": "1:1",
+      "wide": "16:9",
+      "tall": "9:16",
+      "post": "4:5"
+    },
+    "opt": "square",
+    "group": "photo",
+    "hint": "Crop from center. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Ořez obrázku Crop image Výřez ze středu Crop from center PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "effects",
+    "title": "Photo filters",
+    "sub": "Color and grayscale",
+    "label": "Setting",
+    "options": {
+      "gray": "Gray",
+      "warm": "Warm",
+      "negative": "Invert"
+    },
+    "opt": "gray",
+    "group": "photo",
+    "hint": "Color and grayscale. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Filtry fotek Photo filters Barvy a černobílá Color and grayscale PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "blur",
+    "title": "Blur image",
+    "sub": "Soften the entire image",
+    "label": "Setting",
+    "options": {
+      "2": "Low",
+      "5": "Medium",
+      "10": "High"
+    },
+    "opt": "5",
+    "group": "photo",
+    "hint": "Soften the entire image. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Rozostření Blur image Rozmazat celý obrázek Soften the entire image PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "jpeg",
+    "title": "JPEG compression",
+    "sub": "Quality and file size",
+    "label": "Setting",
+    "options": {
+      "55": "55%",
+      "75": "75%",
+      "90": "90%"
+    },
+    "opt": "75",
+    "group": "photo",
+    "hint": "Transparent areas turn white.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save JPG",
+    "tags": "Zmenšit JPG JPEG compression Kvalita a menší soubor Quality and file size JPG photo",
+    "category": "images"
+  },
+  {
+    "id": "pixel",
+    "title": "Pixelate",
+    "sub": "Pixel block size",
+    "label": "Setting",
+    "options": {
+      "6": "6 px",
+      "12": "12 px",
+      "24": "24 px"
+    },
+    "opt": "12",
+    "group": "photo",
+    "hint": "Pixel block size. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Pixelizace Pixelate Velikost kostek Pixel block size PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "sharpen",
+    "title": "Sharpen",
+    "sub": "Enhance details",
+    "label": "Setting",
+    "options": {
+      "1": "Low",
+      "2": "Medium",
+      "4": "High"
+    },
+    "opt": "1",
+    "group": "photo",
+    "hint": "Enhance details. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Doostření Sharpen Zvýraznit detaily Enhance details PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "avatar",
+    "title": "Round avatar",
+    "sub": "Transparent PNG corners",
+    "label": "Setting",
+    "options": {
+      "128": "128 px",
+      "256": "256 px",
+      "512": "512 px"
+    },
+    "opt": "256",
+    "group": "photo",
+    "hint": "Transparent PNG corners. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Kulatý avatar Round avatar Průhledné rohy PNG Transparent PNG corners PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "border",
+    "title": "White border",
+    "sub": "Add a white margin",
+    "label": "Setting",
+    "options": {
+      "8": "8 px",
+      "16": "16 px",
+      "32": "32 px"
+    },
+    "opt": "16",
+    "group": "photo",
+    "hint": "Add a white margin. The original stays untouched.",
+    "type": "file",
+    "formats": "PNG, JPG, WebP, BMP or GIF",
+    "action": "Save PNG",
+    "tags": "Bílý rámeček White border Okraj kolem obrázku Add a white margin PNG photo",
+    "category": "images"
+  },
+  {
+    "id": "count",
+    "title": "Word count",
+    "sub": "Characters, words, lines",
+    "tags": "Počet slov Word count Znaky, slova a řádky Characters, words, lines count",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "case",
+    "title": "Letter case",
+    "sub": "Upper and lower case",
+    "tags": "Velikost písmen Letter case Malá a velká písmena Upper and lower case case",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "lines",
+    "title": "Clean lines",
+    "sub": "Trim, deduplicate, sort",
+    "tags": "Uklidit řádky Clean lines Duplicity, mezery a řazení Trim, deduplicate, sort lines",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "json",
+    "title": "JSON formatter",
+    "sub": "Pretty print or minify",
+    "tags": "Formát JSON JSON formatter Odsadit nebo zmenšit Pretty print or minify json",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "b64",
+    "title": "Base64",
+    "sub": "UTF-8 text conversion",
+    "tags": "Base64 Base64 Kódování textu UTF-8 UTF-8 text conversion b64",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "urlencode",
+    "title": "URL encoding",
+    "sub": "Escape or decode text",
+    "tags": "Kódování URL URL encoding Text pro adresu odkazu Escape or decode text urlencode",
+    "type": "quick",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "password",
+    "title": "Password maker",
+    "sub": "Random local password",
+    "tags": "Generátor hesel Password maker Náhodné heslo na zařízení Random local password password",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "uuid",
+    "title": "UUID generator",
+    "sub": "Random identifiers",
+    "tags": "Generátor UUID UUID generator Náhodné identifikátory Random identifiers uuid",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "color",
+    "title": "Color picker",
+    "sub": "Convert HEX and RGB",
+    "tags": "Barvy Color picker Převod HEX a RGB Convert HEX and RGB color",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "epoch",
+    "title": "Unix time",
+    "sub": "Timestamp and date",
+    "tags": "Unixový čas Unix time Časová značka a datum Timestamp and date epoch",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "units",
+    "title": "Data size",
+    "sub": "B, KB, MB, GB and TB",
+    "tags": "Velikost dat Data size B, KB, MB, GB a TB B, KB, MB, GB and TB units",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "percent",
+    "title": "Percentages",
+    "sub": "Discount and increase",
+    "tags": "Procenta Percentages Sleva a navýšení Discount and increase percent",
+    "type": "quick",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "watch",
+    "title": "Stopwatch",
+    "sub": "Track time and laps",
+    "tags": "Stopky Stopwatch Měření času a kol Track time and laps watch",
+    "type": "quick",
+    "group": "time",
+    "category": "other"
+  },
+  {
+    "id": "countdown",
+    "title": "Countdown",
+    "sub": "Silent timer",
+    "tags": "Minutka Countdown Tichý odpočet Silent timer countdown",
+    "type": "quick",
+    "group": "time",
+    "category": "other"
+  },
+  {
+    "id": "draw",
+    "title": "Random picker",
+    "sub": "Pick from a list",
+    "tags": "Losování Random picker Výběr ze seznamu Pick from a list draw",
+    "type": "quick",
+    "group": "time",
+    "category": "other"
+  },
+  {
+    "id": "display",
+    "title": "Display colour",
+    "sub": "Shadows, colour & profiles",
+    "type": "display",
+    "tags": "monitor colour color brightness contrast gamma vibrance digital nvidia saturation preset screen display shadows highlights warmth tarkov vivid profiles",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "mixer",
+    "title": "App mixer",
+    "sub": "Volume & boost up to 200%",
+    "type": "mixer",
+    "tags": "aplikace zvuk hlasitost zesileni mixer volume boost sound windows audio apps",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "microphone",
+    "title": "Microphone",
+    "sub": "Boost & live monitoring",
+    "type": "microphone",
+    "tags": "listen monitoring odposlech poslechnout sluchatka headphones mic boost gain mikrofon zvuk hlasitost db zesileni recording input audio",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "phone",
+    "title": "Phone transfer",
+    "sub": "Send & receive via QR",
+    "type": "phone",
+    "tags": "mobil telefon sdileni soubory phone iphone android ios wifi share files transfer lan qr upload download",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "filelink",
+    "title": "File link",
+    "sub": "One-time download link",
+    "type": "share",
+    "tags": "sdilet poslat soubor odkaz link file big upload download share transfer internet piping",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "sorter",
+    "title": "Auto Sorter",
+    "sub": "Organise desktop & files",
+    "type": "sorter",
+    "tags": "sort files plochu plocha organizace automaticke trideni fotky slozky hry soubory desktop organize organiser cleanup rules photos games",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "clipping",
+    "title": "Clipping",
+    "sub": "Save the last seconds",
+    "type": "clipping",
+    "tags": "klipy clip replay zaznam buffer",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "voice",
+    "title": "AI Voice Changer",
+    "sub": "Live voice effects",
+    "type": "voice",
+    "tags": "voice pitch mikrofon hlas discord",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "wifimic",
+    "title": "Virtual Microphone",
+    "sub": "Phone as a microphone",
+    "type": "wifimic",
+    "tags": "phone wifi mic mikrofon mobil",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "wificam",
+    "title": "Virtual Camera",
+    "sub": "Phone as a webcam",
+    "type": "wificam",
+    "tags": "camera webcam foto mobil obs",
+    "group": "video",
+    "category": "media"
+  },
+  {
+    "id": "touchpad",
+    "title": "Remote Touchpad",
+    "sub": "Mouse, keys & media",
+    "type": "touchpad",
+    "tags": "remote desktop phone ovladani klavesnice mys mobil",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "clipboard",
+    "title": "Universal Clipboard",
+    "sub": "Share copied text",
+    "type": "clipboard",
+    "tags": "clipboard copy paste schranka mobil text",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "second",
+    "title": "Virtual Display",
+    "sub": "Stream a monitor",
+    "type": "second",
+    "tags": "monitor screen second display wifi tablet druhy mobil",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "ocr",
+    "title": "Live OCR",
+    "sub": "Copy text from screen",
+    "type": "ocr",
+    "tags": "ocr screenshot snimek text kopirovat",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "speaker",
+    "title": "Wi-Fi Speaker",
+    "sub": "PC audio on your phone",
+    "type": "speaker",
+    "tags": "zvuk wifi speaker audio telefon mobile loudspeaker headphones",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "translate",
+    "title": "Live Translator",
+    "sub": "Chat, text & screenshots",
+    "type": "translate",
+    "tags": "ocr live screen chat language translate translator preklad prekladac jazyk screenshot hra area",
+    "group": "text",
+    "category": "other"
+  },
+  {
+    "id": "disk",
+    "title": "Disk map",
+    "sub": "Explore space by size",
+    "type": "disk",
+    "tags": "disk treemap space storage spacemonger uninstall programy odinstalovat velikost soubory cleanup misto",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "uninstall",
+    "title": "Uninstaller",
+    "sub": "Apps and leftovers",
+    "type": "uninstall",
+    "tags": "disk treemap space storage spacemonger uninstall programy odinstalovat velikost soubory cleanup misto",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "narration",
+    "title": "Record Voice",
+    "sub": "Tune your mic, record narration",
+    "type": "narration",
+    "tags": "voice record narration microphone mic voiceover wav podcast nahrat hlas komentar mikrofon",
+    "group": "audio",
+    "category": "media"
+  },
+  {
+    "id": "island",
+    "title": "GhostTools Island",
+    "sub": "Music, stats and quick actions",
+    "type": "island",
+    "tags": "hudba music overlay spotify dynamic island widget",
+    "group": "utils",
+    "category": "other",
+    "disabled": true
+  },
+  {
+    "id": "portal",
+    "title": "GhostTools Portal",
+    "sub": "Drop files and text to your phone",
+    "type": "portal",
+    "tags": "mobil přenos transfer wifi phone qr link",
+    "group": "utils",
+    "category": "other",
+    "disabled": true
+  },
+  {
+    "id": "deck",
+    "title": "GhostTools Deck",
+    "sub": "Your phone control deck",
+    "type": "deck",
+    "tags": "mobil phone wifi stream deck ovládání shortcuts",
+    "group": "utils",
+    "category": "other",
+    "disabled": true
+  },
+  {
+    "id": "pulse",
+    "title": "GhostTools Pulse",
+    "sub": "Last 30 seconds of performance",
+    "type": "pulse",
+    "tags": "cpu gpu lag fps disk výkon ram performance",
+    "group": "utils",
+    "category": "other",
+    "disabled": true
+  },
+  {
+    "id": "pocket",
+    "title": "GhostTools Pocket",
+    "sub": "Collect and drag files together",
+    "type": "pocket",
+    "tags": "files soubory kapsa zip drag drop convert",
+    "group": "utils",
+    "category": "other",
+    "disabled": true
+  },
+  {
+    "id": "instagramvideo",
+    "title": "Instagram → MP4",
+    "sub": "Reels and video posts",
+    "type": "url",
+    "placeholder": "https://www.instagram.com/reel/…",
+    "hint": "Paste a public Reel or video post link. Only the first video is saved.",
+    "action": "Download MP4",
+    "tags": "instagram insta reels video download stáhnout",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "instagramaudio",
+    "title": "Instagram → MP3",
+    "sub": "Audio from video",
+    "type": "url",
+    "placeholder": "https://www.instagram.com/reel/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste a public Reel or video post link. Only the first video is saved.",
+    "action": "Download MP3",
+    "tags": "instagram insta reels audio download stáhnout",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "type": "file",
+    "category": "media",
+    "group": "video",
+    "formats": "MP4, MOV, MKV, WebM, AVI",
+    "id": "fit",
+    "title": "Fit",
+    "sub": "Video under a size limit",
+    "label": "Limit in MB",
+    "number": [
+      1,
+      4096
+    ],
+    "opt": "10",
+    "hint": "Two encoding passes target the limit. The original stays untouched.",
+    "action": "Fit to size",
+    "tags": "compress komprese velikost discord limit email"
+  },
+  {
+    "type": "file",
+    "category": "media",
+    "group": "audio",
+    "formats": "Video or audio file",
+    "id": "voicesplit",
+    "title": "Voice Split",
+    "sub": "Separate voice and background",
+    "label": "FLAC tracks",
+    "options": {
+      "two": "Voice and background",
+      "three": "Voice, music and effects"
+    },
+    "opt": "two",
+    "hint": "Downloads Spleeter once (50 MB). Audio stays on your PC. Music and effects may overlap.",
+    "action": "Separate tracks",
+    "tags": "hlas vokály zpěv music stems karaoke vocals ai"
+  },
+  {
+    "type": "file",
+    "category": "media",
+    "group": "video",
+    "formats": "MP4, MOV, MKV, WebM, AVI",
+    "id": "reframe",
+    "title": "Reframe",
+    "sub": "Vertical video for Reels and Shorts",
+    "label": "9:16 crop",
+    "options": {
+      "auto": "Follow motion",
+      "center": "Center"
+    },
+    "opt": "auto",
+    "hint": "1080 × 1920 MP4. Auto framing follows areas with prominent motion.",
+    "action": "Create vertical video",
+    "tags": "crop tiktok shorts reels výřez instagram"
+  },
+  {
+    "category": "other",
+    "group": "utils",
+    "id": "duplicate",
+    "type": "duplicate",
+    "title": "Duplicate",
+    "sub": "File copies and similar photos or videos",
+    "tags": "duplicity úložiště kopie duplicates disk"
+  },
+  {
+    "category": "other",
+    "group": "utils",
+    "id": "restore",
+    "type": "restore",
+    "title": "Restore",
+    "sub": "Recover deleted files",
+    "tags": "obnovit koš recovery winfr restore disk"
+  },
+  {
+    "id": "limiter",
+    "title": "Limiter",
+    "sub": "Download speed",
+    "type": "limiter",
+    "category": "other",
+    "group": "utils",
+    "tags": "pid procesy aplikace process app kdo stahuje download netlimiter síť internet rychlost stahování bandwidth speed omezení Mbps"
+  },
+  {
+    "id": "streamablevideo",
+    "title": "Streamable → MP4",
+    "sub": "Video up to 1080p",
+    "type": "url",
+    "placeholder": "https://streamable.com/…",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p"
+    },
+    "opt": "1080",
+    "hint": "Paste a public Streamable clip link you have permission to download.",
+    "action": "Download MP4",
+    "tags": "streamable MP4 video download",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "streamableaudio",
+    "title": "Streamable → MP3",
+    "sub": "Audio from video",
+    "type": "url",
+    "placeholder": "https://streamable.com/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste a public Streamable clip link you have permission to download.",
+    "action": "Download MP3",
+    "tags": "streamable MP3 audio download",
+    "group": "audio",
+    "category": "online"
+  },
+  {
+    "id": "dailymotionvideo",
+    "title": "Dailymotion → MP4",
+    "sub": "Video up to 1080p",
+    "type": "url",
+    "placeholder": "https://www.dailymotion.com/video/…",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p"
+    },
+    "opt": "1080",
+    "hint": "Use a public video link from Dailymotion or dai.ly.",
+    "action": "Download MP4",
+    "tags": "dailymotion dai.ly MP4 video download",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "dailymotionaudio",
+    "title": "Dailymotion → MP3",
+    "sub": "Audio from video",
+    "type": "url",
+    "placeholder": "https://www.dailymotion.com/video/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Use a public video link from Dailymotion or dai.ly.",
+    "action": "Download MP3",
+    "tags": "dailymotion dai.ly MP3 audio download",
+    "group": "audio",
+    "category": "online"
+  },
+  {
+    "id": "twittervideo",
+    "title": "X (Twitter) → MP4",
+    "sub": "Video up to 1080p",
+    "type": "url",
+    "placeholder": "https://x.com/…/status/…",
+    "label": "Maximum resolution",
+    "options": {
+      "360": "360p",
+      "720": "720p",
+      "1080": "1080p"
+    },
+    "opt": "1080",
+    "hint": "Paste a public X or Twitter post link. Only the first video is saved.",
+    "action": "Download MP4",
+    "tags": "twitter tweet x.com MP4 video download",
+    "group": "video",
+    "category": "online"
+  },
+  {
+    "id": "twitteraudio",
+    "title": "X (Twitter) → MP3",
+    "sub": "Audio from video",
+    "type": "url",
+    "placeholder": "https://x.com/…/status/…",
+    "label": "Bitrate",
+    "options": {
+      "128": "128 kb/s",
+      "192": "192 kb/s",
+      "320": "320 kb/s"
+    },
+    "opt": "192",
+    "hint": "Paste a public X or Twitter post link. Only the first video is saved.",
+    "action": "Download MP3",
+    "tags": "twitter tweet x.com MP3 audio download",
+    "group": "audio",
+    "category": "online"
+  },
+  {
+    "id": "screenshot",
+    "title": "Screenshot",
+    "sub": "Area, window or pixel colour",
+    "type": "screenshot",
+    "tags": "screenshot snimek obrazovky snip vystrizek print screen capture area region color picker kapatko barva hex",
+    "group": "photo",
+    "category": "images"
+  },
+  {
+    "id": "netcheck",
+    "title": "Internet speed",
+    "sub": "Ping, download and upload",
+    "type": "netcheck",
+    "tags": "network internet speed test speedtest checker download upload ping bandwidth síť rychlost internetu měření wifi",
+    "group": "utils",
+    "category": "other"
+  },
+  {
+    "id": "paper",
+    "title": "Documents & PDF",
+    "sub": "Word and Excel to PDF, text from scans",
+    "type": "file",
+    "tags": "word excel docx xlsx pdf convert compress image pages png jpg ocr scan text document",
+    "group": "utils",
+    "category": "other",
+    "opt": "to-pdf",
+    "action": "Start",
+    "hint": "Word and Excel need LibreOffice, a smaller PDF needs Ghostscript. Both are free.",
+    "formats": "PDF, Word, Excel, PowerPoint, images"
+  }
+]
