@@ -66,6 +66,17 @@ impl Default for Config {
         }
     }
 }
+impl Config {
+    /// Renames a page that still has the old default name.
+    pub fn rebrand(&mut self) -> bool {
+        let mut changed = false;
+        for page in self.pages.iter_mut().filter(|p| p.name == engine::LEGACY) {
+            page.name = "GhostTools".into();
+            changed = true;
+        }
+        changed
+    }
+}
 #[derive(Default)]
 pub struct Editor {
     page: usize,

@@ -454,10 +454,8 @@ impl App {
             p,
             c + vec2(if small { 19. } else { 23. }, 0.),
             "GhostTools",
-            if small {
-                16.
-            } else if narrow {
-                18.
+            if small || narrow {
+                14.
             } else {
                 21.
             },
@@ -498,7 +496,7 @@ impl App {
             ui.painter(),
             pos2(ox + if small { 19. } else { 25. }, mid),
             small,
-            r.width() < 150.,
+            r.width() < 180.,
         );
         let recording = state.recording;
         // Filled in once the active row is known, so it stays behind the labels.

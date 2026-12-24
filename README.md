@@ -1,12 +1,11 @@
 <h1 align="center">GhostTools</h1>
-<p align="center">Record game clips, translate chat and connect your phone.<br><b>101 tools in one Windows app.</b><br>Linux beta available.<b></b></p>
+<p align="center">Record game clips, translate chat and connect your phone.<br><b>101 tools in one Windows app.</b></p>
 
 <p align="center">
   <a href="https://github.com/pokhrelboss/GhostTools/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/pokhrelboss/GhostTools?style=flat-square&amp;label=Release&amp;labelColor=19191d&amp;color=60e5a0"></a>
   <img alt="Windows 10 and 11 x64" src="https://img.shields.io/badge/Windows_10_%2F_11-x64-79b8ff?style=flat-square&amp;labelColor=19191d">
   <img alt="Linux x64 beta" src="https://img.shields.io/badge/Linux-x64_beta-79b8ff?style=flat-square&amp;labelColor=19191d">
   <a href="https://github.com/pokhrelboss/GhostTools/releases"><img alt="Total release downloads" src="https://img.shields.io/github/downloads/pokhrelboss/GhostTools/total?style=flat-square&amp;label=Downloads&amp;labelColor=19191d&amp;color=79b8ff"></a>
-  <img alt="README visits since the counter was added" src="https://hits.sh/github.com/pokhrelboss/GhostTools.svg?style=flat-square&amp;label=Visits&amp;color=60e5a0&amp;labelColor=19191d">
 </p>
 
 <p align="center">
@@ -91,14 +90,7 @@ Save any clips you want to keep, then select **Update now** when prompted. Ghost
 
 The Linux build is new and has mostly been tested on Arch, so expect rough edges and please report them. `ghosttools-linux` has the same 101 tools with native back-ends for PipeWire/PulseAudio, Wayland and X11.
 
-[Download the AppImage](https://github.com/pokhrelboss/GhostTools/releases/latest/download/GhostTools-Linux-x86_64.AppImage), then run:
-
-```sh
-chmod +x GhostTools-Linux-x86_64.AppImage
-./GhostTools-Linux-x86_64.AppImage
-```
-
-It needs `ffmpeg`, `yt-dlp` and `node` from your system for most tools. To build it yourself:
+It needs `ffmpeg`, `yt-dlp` and `node` from your system for most tools. There is no ready-made download, so build it yourself:
 
 ```sh
 cargo build --release --bin ghosttools-linux

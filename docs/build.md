@@ -48,4 +48,4 @@ wix extension add WixToolset.Bal.wixext/4.0.6
 
 Follow the [security checklist](../SECURITY.md) before sharing changes. Use `sestavit.ps1` for release builds so Rust remaps local paths. If the packaging check detects a profile path in GhostTools.exe, review the build flags and rebuild.
 
-Use a fresh output directory for each build. The MSI installs per user. Keep both installer files together for offline use. The web installer and updater point to the official GhostTools releases. If you distribute a fork, give it its own installer identifiers, release URLs and update verification key. Local builds and tests require no signing credentials.
+Use a fresh output directory for each build. The MSI installs per user. GhostTools-Setup.exe contains everything and works offline. If you distribute a fork, give it its own installer identifiers, release URLs and update verification key. Local builds and tests require no signing credentials.

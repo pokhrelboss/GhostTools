@@ -32,7 +32,6 @@ application.
 
 ### AppImage
 
-Ready-made: [GhostTools-Linux-x86_64.AppImage](https://github.com/pokhrelboss/GhostTools/releases/latest/download/GhostTools-Linux-x86_64.AppImage).
 Make it executable with `chmod +x` and run it.
 
 [`packaging/linux/build-appimage.sh`](../packaging/linux/build-appimage.sh)

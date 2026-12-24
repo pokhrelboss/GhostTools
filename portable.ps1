@@ -31,7 +31,7 @@ foreach ($source in $files.Values) {
 $folder = New-Item -Path $Destination -ItemType Directory -Force
 $zip = Join-Path $folder.FullName "GhostTools-$version-Windows-x64.zip"
 if(Test-Path -LiteralPath $zip){throw "File already exists $zip"}
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::Open($zip,[System.IO.Compression.ZipArchiveMode]::Create)
 try {
     foreach ($pair in $files.GetEnumerator()){

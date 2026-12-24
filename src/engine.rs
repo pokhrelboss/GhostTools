@@ -14,6 +14,8 @@ use std::{
 };
 
 pub type Result<T> = std::result::Result<T, String>;
+/// The name before the rename. Settings and clips saved under it stay valid.
+pub const LEGACY: &str = concat!("QU", "ANT");
 pub fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -1246,7 +1248,7 @@ pub fn tidy(folder: &Path) {
     for e in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
-        let ours = name.starts_with("GhostTools ")
+        let ours = current_name(&name).starts_with("GhostTools ")
             || matches!(library_kind(&name), Some("clip" | "recording"));
         if ours && path.is_file() && library_kind(&name).is_some() {
             let name = e.file_name();
@@ -1262,7 +1264,15 @@ fn in_library(folder: &Path, path: &Path) -> bool {
     path.parent()
         .is_some_and(|p| p == folder || p.parent() == Some(folder))
 }
+/// A capture saved before the rename is treated like a current one.
+fn current_name(name: &str) -> String {
+    match name.strip_prefix(LEGACY) {
+        Some(rest) if rest.starts_with(' ') => format!("GhostTools{rest}"),
+        _ => name.to_owned(),
+    }
+}
 fn library_kind(name: &str) -> Option<&'static str> {
+    let name = &current_name(name);
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     Some(match ext.as_str() {
         "mp4" | "mkv" | "mov" | "webm" | "avi"

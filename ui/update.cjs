@@ -1,16 +1,16 @@
 'use strict';
-// GhostTools's public feed carries only installers. Verify the signed tag and both
-// digests before making either file available to the Windows bootstrapper.
+// The setup file holds everything. Verify the signed tag and its digest before
+// making it available to Windows.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const repo='pokhrelboss/GhostTools';
-const key=crypto.createPublicKey({type:'spki',format:'der',key:Buffer.from('MCowBQYDK2VwAyEA2CFmmEuJ1OD0nt0DyW/NUWfC9azDU9KEtqnsEJVCsJs=','base64')});
+const key=crypto.createPublicKey({type:'spki',format:'der',key:Buffer.from('MCowBQYDK2VwAyEAilbPkQmmU8dzmm0c4oTPBz6QjO3A9YSnzTjDWsiYmP4=','base64')});
 const headers={'User-Agent':'GhostTools-Windows'};
 async function latest(){
   const req=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{headers,signal:AbortSignal.timeout(15000)});
   if(!req.ok)throw Error('Release unavailable');
   const r=await req.json();
   if(r.draft||r.prerelease||!/^v\d+\.\d+\.\d+$/.test(r.tag_name))throw Error('Invalid release');
-  const assets=['GhostTools-Setup.exe','GhostTools-Setup.msi'].map(name=>{
+  const assets=['GhostTools-Setup.exe'].map(name=>{
     const a=r.assets.find(x=>x.name===name&&x.state==='uploaded');
     if(!a||!/^sha256:[0-9a-f]{64}$/.test(a.digest)||a.size<=0||a.size>600*1024*1024)throw Error('Invalid asset');
     return a;

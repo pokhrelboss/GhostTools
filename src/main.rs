@@ -160,10 +160,13 @@ fn write_to(d: &Path, name: &str, value: &impl Serialize) -> Result<()> {
 // One-time import for existing installations. Never overwrite an existing profile.
 fn import_legacy() {
     let root = dir();
-    let old = root.with_file_name("Quiver");
-    if root.join("preferences.json").exists() || !old.join("preferences.json").is_file() {
+    let old = [engine::LEGACY, "Quiver"]
+        .map(|name| root.with_file_name(name))
+        .into_iter()
+        .find(|d| d.join("preferences.json").is_file());
+    let Some(old) = old.filter(|_| !root.join("preferences.json").exists()) else {
         return;
-    }
+    };
     if fs::create_dir_all(&root).is_err() {
         return;
     }
@@ -179,6 +182,15 @@ fn import_legacy() {
             let _ = fs::copy(old.join(name), target);
         }
     }
+    let saved = root.join("preferences.json");
+    if let Ok(text) = fs::read_to_string(&saved) {
+        let _ = fs::write(saved, current_keys(&text));
+    }
+}
+// One saved setting has the name of the app in its key.
+fn current_keys(preferences: &str) -> String {
+    let key = |name: &str| format!("\"exclude{}{}\"", &name[..1], name[1..].to_lowercase());
+    preferences.replace(&key(engine::LEGACY), &key("GhostTools"))
 }
 fn read<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
     let path = dir().join(format!("{name}.json"));
@@ -353,7 +365,7 @@ impl Default for Prefs {
             .filter(|p| p.is_absolute() && p.is_dir())
             .unwrap_or_else(|| user_folder(false).join("GhostTools"));
         Self {
-            en: false,
+            en: true,
             compact: true,
             free_size: true,
             check_updates: true,
@@ -831,6 +843,19 @@ impl eframe::App for App {
         self.persist()
     }
 }
+// Settings saved before the rename still hold the old default names. The output
+// folder only moves on while the old one is empty, so no saved file goes missing.
+fn rebrand(p: &mut Prefs, downloads: &Path) -> bool {
+    let mut changed = p.suite.deck.rebrand();
+    let old = downloads.join(engine::LEGACY);
+    let new = downloads.join("GhostTools");
+    let empty = !old.exists() || fs::read_dir(&old).is_ok_and(|mut d| d.next().is_none());
+    if p.folder == old && empty && fs::create_dir_all(&new).is_ok() {
+        p.folder = new;
+        changed = true;
+    }
+    changed
+}
 fn autostart_launch() -> bool {
     std::env::args_os().any(|a| a == "--autostart")
 }
@@ -942,6 +967,9 @@ fn main() -> eframe::Result {
         p.toured = false;
     }
     p.folder = system::shell_path(&p.folder);
+    if rebrand(&mut p, &user_folder(false)) {
+        let _ = write("preferences", &p);
+    }
     let (min, max) = resize::limits(p.compact, p.free_size);
     let mut viewport = ViewportBuilder::default()
         .with_title(title)
@@ -982,3 +1010,5 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod headless;
+#[cfg(test)]
+mod rename_tests;

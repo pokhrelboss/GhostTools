@@ -17,7 +17,7 @@ function Get-Components([string]$directory){
 }
 $xml=@"
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="GhostTools" Manufacturer="GhostTools" Version="$version" UpgradeCode="2135F8EC-B198-4B9D-A34F-76F6BD3BF194" Scope="perUser">
+  <Package Name="GhostTools" Manufacturer="GhostTools" Version="$version" UpgradeCode="A8011759-2795-42DD-ABE8-02F29D2425D4" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version of GhostTools is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
     <StandardDirectory Id="LocalAppDataFolder">
@@ -31,7 +31,7 @@ $xml=@"
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Component Id="StartLink" Guid="FCDF6A84-A6CC-4E60-8E52-38DAC359050F">
+      <Component Id="StartLink" Guid="C28C9AC9-8955-4926-87FB-3FBB6FD94445">
         <Shortcut Id="GhostToolsLink" Name="GhostTools" Target="[INSTALLDIR]GhostTools.exe" WorkingDirectory="INSTALLDIR" />
         <RegistryValue Root="HKCU" Key="Software\GhostTools" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
@@ -69,9 +69,9 @@ $doc.Save("$temp\Setup.wxs")
 & $Wix build "$temp\Setup.wxs" -arch x64 -o $out -pdbtype none -intermediateFolder "$temp\obj"
 if($LASTEXITCODE){throw 'MSI build failed'}
 Get-FileHash $out
-# Small web installer. Burn verifies the MSI against the hash embedded at build time.
+# Single-file installer with the MSI inside.
 $setup=Join-Path (Split-Path $zip) 'GhostTools-Setup.exe'
 $icon=Join-Path (Split-Path $PSScriptRoot) 'icon.ico'
-& $Wix build "$PSScriptRoot\Bundle.wxs" -arch x64 -ext WixToolset.Bal.wixext -d "Version=$version" -d "Msi=$out" -d "Icon=$icon" -out $setup -pdbtype none -intermediateFolder "$temp\bundle"
-if($LASTEXITCODE){throw 'Web installer build failed'}
+& $Wix build "$PSScriptRoot\Bundle.wxs" -arch x64 -ext WixToolset.Bal.wixext -d "Version=$version" -d "Msi=$out" -d "Icon=$icon" -d "Logo=$PSScriptRoot\logo.png" -out $setup -pdbtype none -intermediateFolder "$temp\bundle"
+if($LASTEXITCODE){throw 'Setup build failed'}
 Get-FileHash $setup

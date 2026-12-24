@@ -331,6 +331,8 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         for (f, kind) in [
             ("GhostTools Clip 1.mp4", "clip"),
+            (&format!("{} Clip 1.mp4", crate::engine::LEGACY), "clip"),
+            (&format!("{} Recording 1.mkv", crate::engine::LEGACY), "recording"),
             ("Quiver Clip 1.mp4", "clip"),
             ("Quiver Recording 1.mp4", "recording"),
             ("GhostTools Recording 1.mkv", "recording"),

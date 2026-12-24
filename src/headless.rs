@@ -14,7 +14,7 @@ pub(super) fn mock() -> App {
         folder: Default::default(),
         intent: Default::default(),
     };
-    let p = Prefs::default();
+    let p = Prefs { en: false, ..Default::default() };
     App {
         items: catalog(false),
         last: p.clone(),

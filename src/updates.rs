@@ -44,9 +44,9 @@ fn feed() -> std::process::Command {
 }
 pub fn clear_staged() {
     let name: String = read("update-stage");
-    if name.len() != 12
+    if name.len() != 17
         || !name.starts_with("GhostTools-")
-        || !name[6..].bytes().all(|c| c.is_ascii_alphanumeric())
+        || !name[11..].bytes().all(|c| c.is_ascii_alphanumeric())
     {
         return;
     }
@@ -100,8 +100,7 @@ impl Panel {
                     }
                 }
                 (child.wait().ok()?.success()
-                    && temp.path().join("GhostTools-Setup.exe").is_file()
-                    && temp.path().join("GhostTools-Setup.msi").is_file())
+                    && temp.path().join("GhostTools-Setup.exe").is_file())
                 .then_some(temp)
             };
             let _ = tx.send(run());
