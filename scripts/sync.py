@@ -75,8 +75,14 @@ def main(upstream, tag=None):
             git("worktree", "remove", "--force", str(tree))
     merge = subprocess.run(["git", "merge", "--no-ff", "-m", f"Update to {new}", "imported"], capture_output=True)
     if merge.returncode:
-        files = git("diff", "--name-only", "--diff-filter=U").decode().split()
-        raise SystemExit("Merge by hand:\n" + "\n".join(files or [merge.stderr.decode()]))
+        files = git("diff", "--name-only", "--diff-filter=U").decode().splitlines()
+        # Our wording wins in the guides. Code needs a person.
+        code = [f for f in files if not f.endswith(".md")]
+        if code or not files:
+            raise SystemExit("Merge by hand:\n" + "\n".join(code or [merge.stderr.decode()]))
+        git("checkout", "--ours", "--", *files)
+        git("add", "--", *files)
+        git("commit", "-q", "--no-edit")
     print(f"Merged {new}.")
 
 
